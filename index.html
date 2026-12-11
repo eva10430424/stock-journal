@@ -103,13 +103,22 @@ h3{margin:4px 0 10px;font-size:15px}
   <!-- 設定 -->
   <section id="view-set" class="hidden">
     <div class="card">
-      <h3>手續費設定（台股）</h3>
+      <h3>🇹🇼 台股手續費</h3>
       <label>手續費率（%）</label><input id="setFee" type="number" step="0.0001" inputmode="decimal">
       <label>券商折扣（例：6 折填 0.6，無折扣填 1）</label><input id="setDisc" type="number" step="0.01" inputmode="decimal">
       <label>最低手續費（元）</label><input id="setMin" type="number" inputmode="numeric">
       <label>證交稅率（%）一般股票</label><input id="setTax" type="number" step="0.01" inputmode="decimal">
       <label>ETF 證交稅率（%）</label><input id="setEtfTax" type="number" step="0.01" inputmode="decimal">
       <label>當沖證交稅率（%）</label><input id="setDayTax" type="number" step="0.01" inputmode="decimal">
+      <button class="btn block" style="margin-top:14px" onclick="saveSettings()">儲存設定</button>
+    </div>
+    <div class="card">
+      <h3>🇺🇸 美股手續費（美元）</h3>
+      <p class="muted" style="font-size:13px;margin-top:0">複委託通常是「費率＋最低手續費」，例如 0.25%、最低 US$15；海外券商（如 Firstrade、嘉信）多為零佣金，費率和最低都填 0。</p>
+      <label>手續費率（%）</label><input id="setUsFee" type="number" step="any" inputmode="decimal">
+      <label>最低手續費（US$）</label><input id="setUsMin" type="number" step="any" inputmode="decimal">
+      <label>每筆固定費用（US$），沒有填 0</label><input id="setUsFixed" type="number" step="any" inputmode="decimal">
+      <label>賣出規費（%）SEC／FINRA 等，金額很小，可填 0</label><input id="setUsSell" type="number" step="any" inputmode="decimal">
       <button class="btn block" style="margin-top:14px" onclick="saveSettings()">儲存設定</button>
     </div>
     <div class="card">
@@ -129,7 +138,7 @@ h3{margin:4px 0 10px;font-size:15px}
       <input type="file" id="importFile" accept=".json,application/json" class="hidden" onchange="importJSON(event)">
     </div>
     <div class="card muted" style="font-size:13px">
-      損益以「移動平均成本法」計算，賣出時扣除手續費與證交稅。<br>台股慣例：紅色＝賺錢／上漲，綠色＝賠錢／下跌。
+      損益以「移動平均成本法」計算，賣出時扣除手續費與稅費。台股以新台幣、美股以美元分開計算。<br>台股慣例：紅色＝賺錢／上漲，綠色＝賠錢／下跌。
     </div>
   </section>
 </main>
@@ -156,23 +165,28 @@ h3{margin:4px 0 10px;font-size:15px}
       <button data-s="buy" class="b on">買進</button>
       <button data-s="sell" class="s">賣出</button>
     </div>
+    <label>市場（依代號自動判斷，可手動切換）</label>
+    <div class="seg" id="mktSeg">
+      <button data-m="tw" class="n on">🇹🇼 台股</button>
+      <button data-m="us" class="n">🇺🇸 美股</button>
+    </div>
     <div class="grid2">
       <div><label>日期</label><input id="fDate" type="date"></div>
-      <div class="sugg"><label>股票代號 / 名稱 *</label><input id="fSym" placeholder="2330 或 台積" autocomplete="off"><div id="suggList" class="sugg-list hidden"></div></div>
+      <div class="sugg"><label>股票代號 / 名稱 *</label><input id="fSym" placeholder="2330、AAPL 或 台積" autocomplete="off" autocapitalize="characters"><div id="suggList" class="sugg-list hidden"></div></div>
     </div>
     <label>股票名稱（輸入代號自動帶出）</label><input id="fName" placeholder="自動帶出，也可自行輸入">
     <div class="hint muted" id="symHint"></div>
     <div class="grid2">
-      <div><label>成交價 *</label><input id="fPrice" type="number" step="0.01" inputmode="decimal"></div>
-      <div><label>股數 *（1 張 = 1000 股）</label><input id="fQty" type="number" inputmode="numeric" placeholder="1000"></div>
+      <div><label id="lblPrice">成交價 *</label><input id="fPrice" type="number" step="any" inputmode="decimal"></div>
+      <div><label id="lblQty">股數 *（1 張 = 1000 股）</label><input id="fQty" type="number" step="any" inputmode="decimal" placeholder="1000"></div>
     </div>
     <div class="row" style="margin-top:10px;gap:14px;flex-wrap:wrap">
-      <label style="margin:0;display:flex;align-items:center;gap:6px"><input id="fDay" type="checkbox" style="width:auto"> 當沖</label>
+      <label id="dayBox" style="margin:0;display:flex;align-items:center;gap:6px"><input id="fDay" type="checkbox" style="width:auto"> 當沖</label>
       <label style="margin:0;display:flex;align-items:center;gap:6px"><input id="fManual" type="checkbox" style="width:auto"> 手動輸入費用</label>
     </div>
     <div id="manualBox" class="grid2 hidden">
-      <div><label>手續費</label><input id="fFee" type="number" inputmode="numeric"></div>
-      <div><label>證交稅</label><input id="fTax" type="number" inputmode="numeric"></div>
+      <div><label>手續費</label><input id="fFee" type="number" step="any" inputmode="decimal"></div>
+      <div><label id="lblTax">證交稅</label><input id="fTax" type="number" step="any" inputmode="decimal"></div>
     </div>
     <div class="calc" id="calcBox"></div>
 
@@ -180,8 +194,8 @@ h3{margin:4px 0 10px;font-size:15px}
     <datalist id="stratList"></datalist>
     <label>進出場理由</label><textarea id="fReason" placeholder="為什麼買/賣？看到什麼訊號？"></textarea>
     <div class="grid2">
-      <div><label>停損價</label><input id="fStop" type="number" step="0.01" inputmode="decimal"></div>
-      <div><label>目標價</label><input id="fTarget" type="number" step="0.01" inputmode="decimal"></div>
+      <div><label>停損價</label><input id="fStop" type="number" step="any" inputmode="decimal"></div>
+      <div><label>目標價</label><input id="fTarget" type="number" step="any" inputmode="decimal"></div>
     </div>
     <label>當下心情</label>
     <select id="fMood">
@@ -198,22 +212,34 @@ h3{margin:4px 0 10px;font-size:15px}
 <script src="stocks.js"></script>
 <script>
 const KEY='stockJournal.v1', SKEY='stockJournal.settings';
-const DEFAULT_SET={fee:0.1425,disc:1,min:20,tax:0.3,etfTax:0.1,dayTax:0.15};
+const DEFAULT_SET={fee:0.1425,disc:1,min:20,tax:0.3,etfTax:0.1,dayTax:0.15,usFee:0,usMin:0,usFixed:0,usSell:0};
 let trades=JSON.parse(localStorage.getItem(KEY)||'[]');
 let settings=Object.assign({},DEFAULT_SET,JSON.parse(localStorage.getItem(SKEY)||'{}'));
-let editingId=null, side='buy', rating=0, view='trades';
+let editingId=null, side='buy', rating=0, view='trades', mkt='tw', mktTouched=false, statMkt=null;
 const $=id=>document.getElementById(id);
 const dlg=$('dlg');
 
 const fmt=(n,d=0)=>(isFinite(n)?n:0).toLocaleString('zh-TW',{minimumFractionDigits:d,maximumFractionDigits:d});
 const cls=n=>n>0?'up':n<0?'down':'';
 const sign=n=>(n>0?'+':'')+fmt(n);
+/* 市場：代號以數字開頭＝台股，英文字母開頭＝美股 */
+const guessMkt=sym=>/^[A-Z]/i.test(sym||'')?'us':'tw';
+const mktOf=t=>t.mkt||guessMkt(t.sym);
+const dec=m=>m==='us'?2:0;
+const money=(n,m)=>(m==='us'?'US$':'$')+fmt(n,dec(m));
+const signM=(n,m)=>(n>0?'+':n<0?'-':'')+(m==='us'?'US$':'')+fmt(Math.abs(n),dec(m));
+const r2=n=>Math.round(n*100)/100;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 const persist=()=>localStorage.setItem(KEY,JSON.stringify(trades));
 
-function calcFees(s,price,qty,day,etf){
+function calcFees(s,price,qty,day,etf,m){
   const amt=price*qty;
+  if(m==='us'){
+    let fee=amt>0?r2(Math.max(amt*settings.usFee/100,settings.usMin)+settings.usFixed):0;
+    const tax=s==='sell'?r2(amt*settings.usSell/100):0;
+    return {amt,fee,tax};
+  }
   let fee=Math.floor(amt*settings.fee/100*settings.disc);
   if(amt>0) fee=Math.max(fee,settings.min);
   const rate=etf?(day?Math.min(settings.dayTax,settings.etfTax):settings.etfTax):(day?settings.dayTax:settings.tax);
@@ -226,7 +252,7 @@ function compute(){
   const sorted=[...trades].sort((a,b)=>a.date.localeCompare(b.date)||a.created-b.created);
   const pos={}, pnl={};
   for(const t of sorted){
-    const p=pos[t.sym]||(pos[t.sym]={sym:t.sym,name:t.name,qty:0,cost:0,realized:0});
+    const p=pos[t.sym]||(pos[t.sym]={sym:t.sym,name:t.name,mkt:mktOf(t),qty:0,cost:0,realized:0});
     if(t.name) p.name=t.name;
     if(t.side==='buy'){
       p.qty+=t.qty; p.cost+=t.price*t.qty+t.fee;
@@ -236,7 +262,7 @@ function compute(){
       const costOut=avg*q;
       const proceeds=t.price*t.qty-t.fee-t.tax;
       const r=proceeds-(p.qty>0?costOut:0)-(t.qty>q?t.price*(t.qty-q):0);
-      p.qty-=q; p.cost-=costOut; if(p.qty<=0){p.qty=0;p.cost=0}
+      p.qty-=q; p.cost-=costOut; if(p.qty<=1e-9){p.qty=0;p.cost=0}
       p.realized+=r;
       pnl[t.id]={pnl:r,ret:costOut>0?r/costOut*100:0,avg};
     }
@@ -259,64 +285,77 @@ function renderTrades(pnl){
     .filter(t=>(!fs||t.side===fs)&&(!fm||t.date.startsWith(fm))&&(!q||[t.sym,t.name,t.strat,t.reason,t.review,t.mood].join(' ').toLowerCase().includes(q)));
   if(!list.length){$('tradeList').innerHTML=`<div class="empty">${trades.length?'沒有符合的紀錄':'還沒有交易紀錄<br>點右下角 ＋ 新增第一筆吧！'}</div>`;return}
   $('tradeList').innerHTML=list.map(t=>{
-    const r=pnl[t.id];
+    const r=pnl[t.id], m=mktOf(t);
     const tags=(t.strat||'').split(/[,，]/).map(s=>s.trim()).filter(Boolean).map(s=>`<span class="tag">${esc(s)}</span>`).join('');
     return `<div class="card trade" onclick="openForm('${t.id}')">
-      <div class="row"><div><span class="tag ${t.side}">${t.side==='buy'?'買':'賣'}</span>${t.day?'<span class="tag">當沖</span>':''}
+      <div class="row"><div><span class="tag ${t.side}">${t.side==='buy'?'買':'賣'}</span>${m==='us'?'<span class="tag">美股</span>':''}${t.day&&m==='tw'?'<span class="tag">當沖</span>':''}
         <span class="sym">${esc(t.sym)}</span> <span class="muted">${esc(t.name||'')}</span></div>
         <span class="muted" style="font-size:13px">${t.date}</span></div>
-      <div class="row" style="margin-top:6px"><span>${fmt(t.price,2)} × ${fmt(t.qty)} 股</span>
-        ${r?`<strong class="${cls(r.pnl)}">${sign(r.pnl)} <small>(${r.ret.toFixed(2)}%)</small></strong>`:`<span class="muted">$${fmt(t.price*t.qty+t.fee)}</span>`}</div>
+      <div class="row" style="margin-top:6px"><span>${m==='us'?'US$':''}${fmt(t.price,m==='us'?2:2)} × ${fmt(t.qty,t.qty%1?4:0).replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'')} 股</span>
+        ${r?`<strong class="${cls(r.pnl)}">${signM(r.pnl,m)} <small>(${r.ret.toFixed(2)}%)</small></strong>`:`<span class="muted">${money(t.price*t.qty+t.fee,m)}</span>`}</div>
       ${tags||t.mood||t.rating?`<div style="margin-top:6px">${tags}${t.mood?`<span class="tag">${esc(t.mood)}</span>`:''}${t.rating?`<span class="tag">${'★'.repeat(t.rating)}</span>`:''}</div>`:''}
       ${t.reason||t.review?`<div class="note">${esc(t.reason||t.review)}</div>`:''}
     </div>`}).join('');
 }
 
+const fmtQty=q=>fmt(q,q%1?4:0).replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');
 function renderPos(pos){
-  const hold=Object.values(pos).filter(p=>p.qty>0).sort((a,b)=>b.cost-a.cost);
-  const total=hold.reduce((s,p)=>s+p.cost,0);
-  if(!hold.length){$('posList').innerHTML='<div class="empty">目前沒有持股</div>';return}
-  $('posList').innerHTML=`<div class="card"><div class="stat"><div class="label">持股總成本</div><div class="val">$${fmt(total)}</div></div></div>`+
-  hold.map(p=>{const avg=p.cost/p.qty, share=total?p.cost/total*100:0;
-    return `<div class="card"><div class="row"><div><span class="sym" style="font-weight:700">${esc(p.sym)}</span> <span class="muted">${esc(p.name||'')}</span></div><span>${fmt(p.qty)} 股（${fmt(p.qty/1000,3).replace(/\.?0+$/,'')} 張）</span></div>
-    <div class="row" style="margin-top:6px;font-size:14px"><span class="muted">均價（含手續費）</span><span>${fmt(avg,2)}</span></div>
-    <div class="row" style="font-size:14px"><span class="muted">成本</span><span>$${fmt(p.cost)}</span></div>
-    ${p.realized?`<div class="row" style="font-size:14px"><span class="muted">已實現損益</span><span class="${cls(p.realized)}">${sign(p.realized)}</span></div>`:''}
+  const all=Object.values(pos).filter(p=>p.qty>1e-9);
+  if(!all.length){$('posList').innerHTML='<div class="empty">目前沒有持股</div>';return}
+  let html='';
+  for(const m of ['tw','us']){
+    const hold=all.filter(p=>p.mkt===m).sort((a,b)=>b.cost-a.cost);
+    if(!hold.length) continue;
+    const total=hold.reduce((s,p)=>s+p.cost,0);
+    html+=`<div class="card"><div class="stat"><div class="label">${m==='us'?'🇺🇸 美股':'🇹🇼 台股'}持股總成本</div><div class="val">${money(total,m)}</div></div></div>`+
+    hold.map(p=>{const avg=p.cost/p.qty, share=total?p.cost/total*100:0;
+    return `<div class="card"><div class="row"><div><span class="sym" style="font-weight:700">${esc(p.sym)}</span> <span class="muted">${esc(p.name||'')}</span></div><span>${fmtQty(p.qty)} 股${m==='tw'?`（${fmt(p.qty/1000,3).replace(/\.?0+$/,'')} 張）`:''}</span></div>
+    <div class="row" style="margin-top:6px;font-size:14px"><span class="muted">均價（含手續費）</span><span>${m==='us'?'US$':''}${fmt(avg,m==='us'?4:2)}</span></div>
+    <div class="row" style="font-size:14px"><span class="muted">成本</span><span>${money(p.cost,m)}</span></div>
+    ${p.realized?`<div class="row" style="font-size:14px"><span class="muted">已實現損益</span><span class="${cls(p.realized)}">${signM(p.realized,m)}</span></div>`:''}
     <div class="bar" style="margin-top:8px"><div style="width:${share}%;background:var(--accent)"></div></div>
     <div class="muted" style="font-size:12px;margin-top:2px">佔比 ${share.toFixed(1)}%</div></div>`}).join('');
+  }
+  $('posList').innerHTML=html;
 }
 
+function setStatMkt(m){statMkt=m;const {pos,pnl}=compute();renderStats(pos,pnl)}
 function renderStats(pos,pnl){
-  const sells=trades.filter(t=>t.side==='sell'&&pnl[t.id]);
-  if(!sells.length){$('statsBox').innerHTML='<div class="empty">還沒有賣出紀錄，<br>完成第一筆平倉後就會出現統計</div>';return}
+  const allSells=trades.filter(t=>t.side==='sell'&&pnl[t.id]);
+  if(!allSells.length){$('statsBox').innerHTML='<div class="empty">還沒有賣出紀錄，<br>完成第一筆平倉後就會出現統計</div>';return}
+  const has={tw:allSells.some(t=>mktOf(t)==='tw'),us:allSells.some(t=>mktOf(t)==='us')};
+  if(!statMkt||!has[statMkt]) statMkt=has.tw?'tw':'us';
+  const M=statMkt, sign=n=>signM(n,M);
+  const seg=has.tw&&has.us?`<div class="seg" style="margin-bottom:10px">${['tw','us'].map(m=>`<button class="n ${m===M?'on':''}" onclick="setStatMkt('${m}')">${m==='us'?'🇺🇸 美股（US$）':'🇹🇼 台股（NT$）'}</button>`).join('')}</div>`:'';
+  const sells=allSells.filter(t=>mktOf(t)===M);
   const vals=sells.map(t=>pnl[t.id].pnl);
   const total=vals.reduce((a,b)=>a+b,0);
   const wins=vals.filter(v=>v>0), losses=vals.filter(v=>v<0);
   const avgW=wins.length?wins.reduce((a,b)=>a+b,0)/wins.length:0;
   const avgL=losses.length?losses.reduce((a,b)=>a+b,0)/losses.length:0;
-  const fees=trades.reduce((s,t)=>s+t.fee+t.tax,0);
+  const fees=trades.filter(t=>mktOf(t)===M).reduce((s,t)=>s+t.fee+t.tax,0);
   const best=Math.max(...vals), worst=Math.min(...vals);
   // 月損益
   const byM={}; sells.forEach(t=>{const m=t.date.slice(0,7);byM[m]=(byM[m]||0)+pnl[t.id].pnl});
   const ms=Object.keys(byM).sort().reverse().slice(0,12); const maxAbs=Math.max(...ms.map(m=>Math.abs(byM[m])),1);
   // 依股票
-  const bySym=Object.values(pos).filter(p=>p.realized).sort((a,b)=>b.realized-a.realized);
+  const bySym=Object.values(pos).filter(p=>p.realized&&p.mkt===M).sort((a,b)=>b.realized-a.realized);
   // 依策略
   const bySt={}; sells.forEach(t=>(t.strat||'未分類').split(/[,，]/).map(s=>s.trim()||'未分類').forEach(s=>{const o=bySt[s]||(bySt[s]={n:0,w:0,p:0});o.n++;o.p+=pnl[t.id].pnl;if(pnl[t.id].pnl>0)o.w++}));
   // 依心情
   const byMood={}; sells.filter(t=>t.mood).forEach(t=>{const o=byMood[t.mood]||(byMood[t.mood]={n:0,p:0});o.n++;o.p+=pnl[t.id].pnl});
 
-  $('statsBox').innerHTML=`
-  <div class="card"><div class="stat"><div class="label">總已實現損益</div><div class="val ${cls(total)}" style="font-size:28px">${sign(total)}</div></div></div>
+  $('statsBox').innerHTML=seg+`
+  <div class="card"><div class="stat"><div class="label">${has.tw&&has.us?(M==='us'?'美股':'台股'):''}總已實現損益</div><div class="val ${cls(total)}" style="font-size:28px">${sign(total)}</div></div></div>
   <div class="grid2">
     <div class="card stat"><div class="label">勝率</div><div class="val">${(wins.length/vals.length*100).toFixed(1)}%</div><div class="muted" style="font-size:12px">${wins.length} 勝 ${losses.length} 敗</div></div>
     <div class="card stat"><div class="label">賺賠比</div><div class="val">${avgL?(avgW/Math.abs(avgL)).toFixed(2):'—'}</div><div class="muted" style="font-size:12px">平均賺 / 平均賠</div></div>
-    <div class="card stat"><div class="label">平均獲利</div><div class="val up">${sign(Math.round(avgW))}</div></div>
-    <div class="card stat"><div class="label">平均虧損</div><div class="val down">${sign(Math.round(avgL))}</div></div>
+    <div class="card stat"><div class="label">平均獲利</div><div class="val up">${sign(avgW)}</div></div>
+    <div class="card stat"><div class="label">平均虧損</div><div class="val down">${sign(avgL)}</div></div>
     <div class="card stat"><div class="label">最大單筆獲利</div><div class="val ${cls(best)}">${sign(best)}</div></div>
     <div class="card stat"><div class="label">最大單筆虧損</div><div class="val ${cls(worst)}">${sign(worst)}</div></div>
   </div>
-  <div class="card stat"><div class="label">累計手續費＋稅</div><div class="val">$${fmt(fees)}</div></div>
+  <div class="card stat"><div class="label">累計手續費＋稅</div><div class="val">${money(fees,M)}</div></div>
   <div class="card"><h3>每月損益</h3>${ms.map(m=>`<div style="margin-bottom:8px"><div class="row" style="font-size:13px"><span>${m}</span><span class="${cls(byM[m])}">${sign(byM[m])}</span></div>
     <div class="bar"><div style="width:${Math.abs(byM[m])/maxAbs*100}%;background:${byM[m]>=0?'var(--up)':'var(--down)'}"></div></div></div>`).join('')}</div>
   <div class="card"><h3>個股損益</h3><table><tr><th>股票</th><th>已實現損益</th></tr>
@@ -333,14 +372,25 @@ function fillLists(){
 }
 
 /* ---------- 表單 ---------- */
+function setMkt(m,manual){
+  mkt=m; if(manual) mktTouched=true;
+  document.querySelectorAll('#mktSeg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  $('lblQty').textContent=m==='us'?'股數 *（可輸入小數）':'股數 *（1 張 = 1000 股）';
+  $('fQty').placeholder=m==='us'?'10':'1000';
+  $('lblPrice').textContent=m==='us'?'成交價 *（US$）':'成交價 *';
+  $('lblTax').textContent=m==='us'?'賣出規費':'證交稅';
+  $('dayBox').classList.toggle('hidden',m==='us');
+  updateCalc();
+}
+document.querySelectorAll('#mktSeg button').forEach(b=>b.onclick=()=>setMkt(b.dataset.m,true));
 function setSide(s){side=s;document.querySelectorAll('#sideSeg button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));updateCalc()}
 function setRating(n){rating=n;$('stars').innerHTML=[1,2,3,4,5].map(i=>`<button type="button" class="${i<=n?'on':''}" onclick="setRating(${i===n?0:i})">★</button>`).join('')}
 document.querySelectorAll('#sideSeg button').forEach(b=>b.onclick=()=>setSide(b.dataset.s));
 
 function updateCalc(){
-  const price=+$('fPrice').value||0, qty=+$('fQty').value||0, day=$('fDay').checked;
+  const price=+$('fPrice').value||0, qty=+$('fQty').value||0, day=mkt==='tw'&&$('fDay').checked, M=mkt;
   const manual=$('fManual').checked; $('manualBox').classList.toggle('hidden',!manual);
-  let {amt,fee,tax}=calcFees(side,price,qty,day,lookup($('fSym').value.trim().toUpperCase()).etf);
+  let {amt,fee,tax}=calcFees(side,price,qty,day,M==='tw'&&lookup($('fSym').value.trim().toUpperCase()).etf,M);
   if(manual){fee=+$('fFee').value||0;tax=+$('fTax').value||0}
   else{$('fFee').value=fee;$('fTax').value=tax}
   const net=side==='buy'?amt+fee:amt-fee-tax;
@@ -351,13 +401,14 @@ function updateCalc(){
     const saved=trades; trades=others; const {pos}=compute(); trades=saved;
     const p=pos[sym];
     if(p&&p.qty>0){const avg=p.cost/p.qty, q=Math.min(qty,p.qty), est=net-avg*q-(qty>q?price*(qty-q):0);
-      extra=`<div class="row"><span class="muted">目前持有 ${fmt(p.qty)} 股，均價 ${fmt(avg,2)}</span></div>
-             ${qty?`<div class="row"><span>預估損益</span><strong class="${cls(est)}">${sign(Math.round(est))}</strong></div>`:''}`;}
+      extra=`<div class="row"><span class="muted">目前持有 ${fmtQty(p.qty)} 股，均價 ${fmt(avg,M==='us'?4:2)}</span></div>
+             ${qty?`<div class="row"><span>預估損益</span><strong class="${cls(est)}">${signM(est,M)}</strong></div>`:''}`;}
   }
-  $('calcBox').innerHTML=`<div class="row"><span class="muted">成交金額</span><span>${fmt(amt)}</span></div>
-    <div class="row"><span class="muted">手續費</span><span>${fmt(fee)}</span></div>
-    ${side==='sell'?`<div class="row"><span class="muted">證交稅</span><span>${fmt(tax)}</span></div>`:''}
-    <div class="row"><strong>${side==='buy'?'應付金額':'實收金額'}</strong><strong>${fmt(net)}</strong></div>${extra}`;
+  const d=dec(M);
+  $('calcBox').innerHTML=`<div class="row"><span class="muted">成交金額${M==='us'?'（US$）':''}</span><span>${fmt(amt,d)}</span></div>
+    <div class="row"><span class="muted">手續費</span><span>${fmt(fee,d)}</span></div>
+    ${side==='sell'&&(M==='tw'||tax)?`<div class="row"><span class="muted">${M==='us'?'賣出規費':'證交稅'}</span><span>${fmt(tax,d)}</span></div>`:''}
+    <div class="row"><strong>${side==='buy'?'應付金額':'實收金額'}</strong><strong>${fmt(net,d)}</strong></div>${extra}`;
 }
 ['fPrice','fQty','fDay','fManual','fFee','fTax'].forEach(id=>$(id).addEventListener('input',updateCalc));
 /* ---------- 代號 → 名稱 ---------- */
@@ -367,7 +418,7 @@ function lookup(code){
   if(!code) return {};
   const mine=[...trades].reverse().find(t=>t.sym===code&&t.name);
   const raw=(liveList&&liveList.d[code])||STOCKS[code];
-  const etf=raw?raw.endsWith('|E'):/^00/.test(code);
+  const etf=raw?raw.endsWith('|E'):/^00\d/.test(code);
   if(mine) return {name:mine.name,etf};
   return raw?{name:raw.replace('|E',''),etf}:{etf};
 }
@@ -378,10 +429,13 @@ function allStocks(){
 }
 function onSymInput(){
   const v=$('fSym').value.trim(), code=v.toUpperCase();
+  if(!mktTouched&&/^[0-9A-Z]/.test(code)&&guessMkt(code)!==mkt) setMkt(guessMkt(code));
   const hit=lookup(code);
   if(hit.name&&!nameTouched) $('fName').value=hit.name;
   if(!hit.name&&!nameTouched&&/^[0-9A-Z]+$/.test(code)) $('fName').value='';
-  $('symHint').innerHTML=hit.name?`✔ ${esc(hit.name)}${hit.etf?'（ETF，證交稅 '+settings.etfTax+'%）':''}`:(code.length>=4&&/^[0-9A-Z]+$/.test(code)?'查無此代號，可自行輸入名稱（之後會記住）':'');
+  $('symHint').innerHTML=hit.name?`✔ ${esc(hit.name)}${hit.etf&&mkt==='tw'?'（ETF，證交稅 '+settings.etfTax+'%）':''}`:
+    (mkt==='us'&&/^[A-Z][A-Z.\-]*$/.test(code)?'美股名稱請自行輸入一次（例如 蘋果、Apple），之後會記住':
+    (code.length>=4&&/^[0-9A-Z]+$/.test(code)?'查無此代號，可自行輸入名稱（之後會記住）':''));
   // 建議清單：代號開頭或名稱包含
   if(!v){$('suggList').classList.add('hidden');updateCalc();return}
   const m=allStocks(), res=[];
@@ -424,6 +478,7 @@ function openForm(id){
   $('fStrat').value=t.strat||''; $('fReason').value=t.reason||''; $('fStop').value=t.stop??''; $('fTarget').value=t.target??'';
   $('fMood').value=t.mood||''; $('fReview').value=t.review||'';
   nameTouched=!!id; $('symHint').textContent=''; $('suggList').classList.add('hidden');
+  mktTouched=!!id; setMkt(id?mktOf(t):'tw');
   setRating(t.rating||0); setSide(t.side||'buy');
   dlg.showModal(); dlg.querySelector('.dlg-body').scrollTop=0;
 }
@@ -434,7 +489,7 @@ function saveTrade(){
   updateCalc();
   const old=trades.find(x=>x.id===editingId);
   const t={id:editingId||Date.now().toString(36)+Math.random().toString(36).slice(2,6),created:old?.created||Date.now(),
-    side,date:$('fDate').value||today(),sym,name:$('fName').value.trim(),price,qty,day:$('fDay').checked,
+    side,mkt,date:$('fDate').value||today(),sym,name:$('fName').value.trim(),price,qty,day:mkt==='tw'&&$('fDay').checked,
     manual:$('fManual').checked,fee:+$('fFee').value||0,tax:side==='sell'?(+$('fTax').value||0):0,
     strat:$('fStrat').value.trim(),reason:$('fReason').value.trim(),stop:$('fStop').value?+$('fStop').value:null,
     target:$('fTarget').value?+$('fTarget').value:null,mood:$('fMood').value,rating,review:$('fReview').value.trim()};
@@ -454,9 +509,11 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
 ['search','fltSide','fltMonth'].forEach(id=>$(id).addEventListener('input',()=>renderTrades(compute().pnl)));
 
 /* ---------- 設定 / 備份 ---------- */
-function loadSettings(){$('setFee').value=settings.fee;$('setDisc').value=settings.disc;$('setMin').value=settings.min;$('setTax').value=settings.tax;$('setDayTax').value=settings.dayTax;$('setEtfTax').value=settings.etfTax}
+function loadSettings(){$('setFee').value=settings.fee;$('setDisc').value=settings.disc;$('setMin').value=settings.min;$('setTax').value=settings.tax;$('setDayTax').value=settings.dayTax;$('setEtfTax').value=settings.etfTax;
+  $('setUsFee').value=settings.usFee;$('setUsMin').value=settings.usMin;$('setUsFixed').value=settings.usFixed;$('setUsSell').value=settings.usSell}
 function saveSettings(){
-  settings={fee:+$('setFee').value||0,disc:+$('setDisc').value||1,min:+$('setMin').value||0,tax:+$('setTax').value||0,dayTax:+$('setDayTax').value||0,etfTax:+$('setEtfTax').value||0};
+  settings={fee:+$('setFee').value||0,disc:+$('setDisc').value||1,min:+$('setMin').value||0,tax:+$('setTax').value||0,dayTax:+$('setDayTax').value||0,etfTax:+$('setEtfTax').value||0,
+    usFee:+$('setUsFee').value||0,usMin:+$('setUsMin').value||0,usFixed:+$('setUsFixed').value||0,usSell:+$('setUsSell').value||0};
   localStorage.setItem(SKEY,JSON.stringify(settings)); alert('已儲存（只影響之後新增的交易）');
 }
 const isApp=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
@@ -470,9 +527,9 @@ async function download(name,text,type){
 function exportJSON(){download(`交易筆記備份_${today()}.json`,JSON.stringify({version:1,settings,trades},null,2),'application/json')}
 function exportCSV(){
   const {pnl}=compute();
-  const head=['日期','買賣','代號','名稱','價格','股數','當沖','手續費','證交稅','已實現損益','策略','心情','自評','停損','目標','理由','檢討'];
+  const head=['日期','市場','幣別','買賣','代號','名稱','價格','股數','當沖','手續費','證交稅','已實現損益','策略','心情','自評','停損','目標','理由','檢討'];
   const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
-  const rows=[...trades].sort((a,b)=>a.date.localeCompare(b.date)).map(t=>[t.date,t.side==='buy'?'買':'賣',t.sym,t.name,t.price,t.qty,t.day?'是':'',t.fee,t.tax,pnl[t.id]?Math.round(pnl[t.id].pnl):'',t.strat,t.mood,t.rating||'',t.stop??'',t.target??'',t.reason,t.review].map(q).join(','));
+  const rows=[...trades].sort((a,b)=>a.date.localeCompare(b.date)).map(t=>[t.date,mktOf(t)==='us'?'美股':'台股',mktOf(t)==='us'?'USD':'TWD',t.side==='buy'?'買':'賣',t.sym,t.name,t.price,t.qty,t.day?'是':'',t.fee,t.tax,pnl[t.id]?r2(pnl[t.id].pnl):'',t.strat,t.mood,t.rating||'',t.stop??'',t.target??'',t.reason,t.review].map(q).join(','));
   download(`交易紀錄_${today()}.csv`,'﻿'+[head.map(q).join(','),...rows].join('\r\n'),'text/csv');
 }
 function importJSON(e){
