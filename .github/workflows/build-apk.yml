@@ -1,0 +1,66 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['README.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Create Capacitor project
+        run: |
+          mkdir build && cd build
+          npm init -y > /dev/null
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor/share@7
+          mkdir www
+          cp ../index.html ../stocks.js ../manifest.json ../icon-192.png ../icon-512.png www/
+          cp ../android-build/capacitor.config.json .
+          npx cap add android
+          npx cap sync android
+
+      - name: App icon
+        run: |
+          cd build/android/app/src/main/res
+          rm -rf mipmap-anydpi-v26
+          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            dir=mipmap-${d%%:*}; size=${d##*:}
+            convert ../../../../../../icon-512.png -resize ${size}x${size} $dir/ic_launcher.png
+            cp $dir/ic_launcher.png $dir/ic_launcher_round.png
+            rm -f $dir/ic_launcher_foreground.png
+          done
+
+      - name: Build APK
+        run: |
+          mkdir -p ~/.android
+          cp android-build/debug.keystore ~/.android/debug.keystore
+          cd build/android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../../stock-journal.apk
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=v1.0.${{ github.run_number }}
+          gh release create "$TAG" stock-journal.apk \
+            --title "交易筆記 $TAG" \
+            --notes "用手機下載 stock-journal.apk 後點開安裝（需允許「安裝不明應用程式」）。" \
+            --latest

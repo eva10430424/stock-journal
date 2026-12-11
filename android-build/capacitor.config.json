@@ -1,0 +1,7 @@
+{
+  "appId": "com.stockjournal.app",
+  "appName": "交易筆記",
+  "webDir": "www",
+  "plugins": { "CapacitorHttp": { "enabled": true } },
+  "android": { "backgroundColor": "#1f2937" }
+}

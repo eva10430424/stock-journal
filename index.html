@@ -459,7 +459,14 @@ function saveSettings(){
   settings={fee:+$('setFee').value||0,disc:+$('setDisc').value||1,min:+$('setMin').value||0,tax:+$('setTax').value||0,dayTax:+$('setDayTax').value||0,etfTax:+$('setEtfTax').value||0};
   localStorage.setItem(SKEY,JSON.stringify(settings)); alert('已儲存（只影響之後新增的交易）');
 }
-function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+const isApp=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+async function download(name,text,type){
+  if(isApp){ // APK：寫入暫存檔後用分享選單存到雲端硬碟 / LINE / Email
+    try{const {Filesystem,Share}=Capacitor.Plugins;
+      const r=await Filesystem.writeFile({path:name,data:text,directory:'CACHE',encoding:'utf8'});
+      await Share.share({title:name,files:[r.uri]});}catch(e){if(!/cancel/i.test(e&&e.message||''))alert('匯出失敗：'+(e&&e.message||e))}
+    return;
+  }const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function exportJSON(){download(`交易筆記備份_${today()}.json`,JSON.stringify({version:1,settings,trades},null,2),'application/json')}
 function exportCSV(){
   const {pnl}=compute();
@@ -485,7 +492,7 @@ function clearAll(){if(confirm('確定清除全部交易資料？此動作無法
 let deferredPrompt;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;$('installBtn').classList.remove('hidden')});
 $('installBtn').onclick=async()=>{if(!deferredPrompt)return;deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;$('installBtn').classList.add('hidden')};
-if('serviceWorker' in navigator && location.protocol!=='file:') navigator.serviceWorker.register('sw.js');
+if(!isApp && 'serviceWorker' in navigator && location.protocol!=='file:') navigator.serviceWorker.register('sw.js');
 if(navigator.storage&&navigator.storage.persist) navigator.storage.persist();
 
 loadSettings(); render();
