@@ -1,6 +1,15 @@
-# 股票交易筆記（Android PWA）
+# 股票交易筆記（Android）
 
-## 安裝到安卓手機（免費，約 5 分鐘）
+## 方法一：直接安裝 APK（推薦）
+1. 用手機打開 https://github.com/eva10430424/stock-journal/releases/latest
+2. 點 `stock-journal.apk` 下載，下載完點開。
+3. 若跳出「不允許安裝不明應用程式」，依提示到設定允許 Chrome（或檔案管理員）安裝，再回來按「安裝」。
+4. Play 保護機制若提示「無法辨識的應用程式」，選「仍要安裝」。
+
+每次修改程式推到 main，GitHub Actions 會自動打包新版 APK 並發布在 Releases。下載新版直接安裝即可覆蓋更新，資料會保留。
+
+
+## 方法二：網頁版 PWA
 PWA 必須放在 HTTPS 網址上才能安裝，最簡單是用 GitHub Pages：
 1. 到 github.com 註冊／登入，按右上「＋ → New repository」，名稱例如 `stock-journal`，選 Public，建立。
 2. 按「uploading an existing file」，把這個資料夾內的所有檔案（index.html、stocks.js、manifest.json、sw.js、icon-192.png、icon-512.png）拖進去，按 Commit。
