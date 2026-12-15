@@ -69,6 +69,19 @@ h3{margin:4px 0 10px;font-size:15px}
 .sugg-list div:active{background:var(--bg)}
 .sugg-list b{display:inline-block;min-width:60px}
 .hint{font-size:12px;margin-top:4px;min-height:16px}
+.chev{border:0;background:none;color:var(--muted);font-size:16px;width:28px;height:28px;padding:0;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:6px}
+.chev:active{background:var(--line)}
+.btn.mini{padding:6px 10px;font-size:13px;font-weight:500}
+.dots{border:0;background:none;color:var(--text);font-size:22px;width:40px;height:40px;border-radius:50%;flex:none;line-height:1}
+.dots:active{background:var(--line)}
+.popMenu{position:fixed;z-index:50;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.2);min-width:140px;overflow:hidden}
+.popMenu button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--text);padding:12px 16px;font-size:15px}
+.popMenu button+button{border-top:1px solid var(--line)}
+.popMenu button.danger{color:var(--up)}
+.vsec{margin-top:12px}.vsec summary{color:var(--text);font-weight:600;font-size:15px;margin:0 0 6px}
+.vsec .k{font-size:12px;color:var(--muted);margin-top:8px}.vsec .v,#vBody .v{white-space:pre-wrap;font-size:14px;line-height:1.6}
+#vBody .k{font-size:12px;color:var(--muted)}
+.btn:disabled{opacity:.4}
 .modeBtn{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fff;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
 body.paper header{background:#6d28d9}
 body.paper .fab{background:#7c3aed}
@@ -285,10 +298,35 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14p
   </div>
 </dialog>
 
+<!-- 檢視（唯讀） -->
+<dialog id="dlgV">
+  <div class="dlg-head">
+    <button class="btn ghost" onclick="dlgV.close()">關閉</button>
+    <strong id="vTitle"></strong>
+    <button class="dots" aria-label="更多" onclick="vMenu(this)">⋮</button>
+  </div>
+  <div class="dlg-body" id="vBody"></div>
+</dialog>
+
+<!-- 刪除確認 -->
+<dialog id="dlgX" style="border-radius:16px;margin:auto;max-width:360px;width:calc(100% - 40px)">
+  <div style="padding:20px">
+    <h3 style="margin:0 0 8px">確定要刪除？</h3>
+    <p style="margin:0 0 4px;font-size:14px">將刪除 <strong id="xWhat"></strong>，刪除後無法復原。</p>
+    <label>請輸入「刪除」兩個字確認</label>
+    <input id="xInput" autocomplete="off" placeholder="刪除">
+    <div class="grid2" style="margin-top:14px">
+      <button class="btn ghost" onclick="dlgX.close()">取消</button>
+      <button class="btn danger" id="xBtn" disabled onclick="doDelete()">刪除</button>
+    </div>
+  </div>
+</dialog>
+<div id="popMenu" class="popMenu hidden"></div>
+
 <!-- 每日盤記 -->
 <dialog id="dlgD">
   <div class="dlg-head">
-    <button class="btn ghost" onclick="dlgD.close()">取消</button>
+    <button class="btn ghost" onclick="cancelEdit('D')">取消</button>
     <strong id="dHead">新增盤記</strong>
     <button class="btn" onclick="saveDay()">儲存</button>
   </div>
@@ -298,14 +336,13 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14p
     <div id="dChecks"></div>
     <div id="dFields"></div>
     <p class="muted" style="font-size:12px">只填你今天有查的就好，空白的欄位不會顯示。</p>
-    <button id="dDel" class="btn danger block hidden" style="margin-top:16px" onclick="deleteDay()">刪除這筆盤記</button>
   </div>
 </dialog>
 
 <!-- 題材事件 -->
 <dialog id="dlgE">
   <div class="dlg-head">
-    <button class="btn ghost" onclick="dlgE.close()">取消</button>
+    <button class="btn ghost" onclick="cancelEdit('E')">取消</button>
     <strong id="eHead">新增題材</strong>
     <button class="btn" onclick="saveEvent()">儲存</button>
   </div>
@@ -319,14 +356,13 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14p
     <label>相關個股 / 族群</label><input id="eStocks" placeholder="例：雷虎、漢翔；無人機族群">
     <label>來源網址</label><input id="eUrl" type="url" placeholder="https://">
     <label>筆記</label><textarea id="eNote" placeholder="為什麼重要？打算怎麼佈局？"></textarea>
-    <button id="eDel" class="btn danger block hidden" style="margin-top:16px" onclick="deleteEvent()">刪除這個題材</button>
   </div>
 </dialog>
 
 <!-- 自由筆記 -->
 <dialog id="dlgN">
   <div class="dlg-head">
-    <button class="btn ghost" onclick="dlgN.close()">取消</button>
+    <button class="btn ghost" onclick="cancelEdit('N')">取消</button>
     <strong id="nHead">新增筆記</strong>
     <button class="btn" onclick="saveNote()">儲存</button>
   </div>
@@ -334,14 +370,13 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14p
     <label>標題</label><input id="nTitle" placeholder="標題（可空白）">
     <label>內文</label><textarea id="nBody" style="min-height:45vh" placeholder="想記什麼都可以"></textarea>
     <div class="muted" id="nMeta" style="font-size:12px;margin-top:6px"></div>
-    <button id="nDel" class="btn danger block hidden" style="margin-top:16px" onclick="deleteNote()">刪除這則筆記</button>
   </div>
 </dialog>
 
 <!-- 資料來源連結 -->
 <dialog id="dlgL">
   <div class="dlg-head">
-    <button class="btn ghost" onclick="dlgL.close()">取消</button>
+    <button class="btn ghost" onclick="cancelEdit('L')">取消</button>
     <strong id="lHead">新增連結</strong>
     <button class="btn" onclick="saveLinkItem()">儲存</button>
   </div>
@@ -350,7 +385,6 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14p
     <label>名稱 *</label><input id="lName" placeholder="例：蔡正華金錢道粉專">
     <label>網址 *</label><input id="lUrl" type="url">
     <label>說明（要看哪個頁面）</label><input id="lNote">
-    <button id="lDel" class="btn danger block hidden" style="margin-top:16px" onclick="deleteLinkItem()">刪除這個連結</button>
   </div>
 </dialog>
 
