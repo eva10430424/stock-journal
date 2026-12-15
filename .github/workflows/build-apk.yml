@@ -28,7 +28,7 @@ jobs:
         run: |
           mkdir build && cd build
           npm init -y > /dev/null
-          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor/share@7
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor/share@7 @capacitor/app@7
           mkdir www
           cp ../index.html ../stocks.js ../market.js ../manifest.json ../icon-192.png ../icon-512.png www/
           sed -i "s/const APP_VER='dev'/const APP_VER='1.0.${{ github.run_number }}'/" www/index.html

@@ -119,7 +119,7 @@ function doDelete(){if($('xInput').value.trim()!=='刪除')return; $('dlgX').clo
 /* 編輯表單按「取消」：編輯中的回到檢視，新增的直接關閉 */
 function cancelEdit(t){
   const dlg={D:dlgD,E:dlgE,N:dlgN,L:dlgL}[t], id={D:editingDid,E:editingEid,N:editingNid,L:null}[t];
-  dlg.close(); if(id) ({D:viewDay,E:viewEvent,N:viewNote})[t](id);
+  guardClose(dlg,()=>{if(id) ({D:viewDay,E:viewEvent,N:viewNote})[t](id)});
 }
 
 function renderMkt(){
@@ -334,4 +334,5 @@ const dlgD=$('dlgD'), dlgE=$('dlgE'), dlgL=$('dlgL'), dlgN=$('dlgN'), dlgV=$('dl
 $('xInput').addEventListener('input',e=>$('xBtn').disabled=e.target.value.trim()!=='刪除');
 $('xInput').addEventListener('keydown',e=>{if(e.key==='Enter')doDelete()});
 dlgV.addEventListener('close',()=>{viewing=null;hideMenu()});
+[['D',dlgD],['E',dlgE],['N',dlgN],['L',dlgL]].forEach(([t,d])=>d._onCancel=()=>cancelEdit(t)); // Esc／返回鍵也走同一套防呆
 buildDayForm(); renderMkt();
