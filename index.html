@@ -69,6 +69,14 @@ h3{margin:4px 0 10px;font-size:15px}
 .sugg-list div:active{background:var(--bg)}
 .sugg-list b{display:inline-block;min-width:60px}
 .hint{font-size:12px;margin-top:4px;min-height:16px}
+.modeBtn{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fff;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
+body.paper header{background:#6d28d9}
+body.paper .fab{background:#7c3aed}
+body.paper nav button.active{color:#7c3aed}
+.paperBar{display:none;background:#ede9fe;color:#5b21b6;font-size:13px;text-align:center;padding:6px 10px}
+body.paper .paperBar{display:block}
+@media (prefers-color-scheme:dark){.paperBar{background:#2e1065;color:#ddd6fe};body.paper nav button.active{color:#a78bfa}}
+.tag.paper{background:#ede9fe;color:#6d28d9}
 .st-sec{margin-top:8px}
 .st-sec .k{font-size:12px;color:var(--muted);margin-top:8px}
 .st-sec .v{white-space:pre-wrap;font-size:14px;line-height:1.5}
@@ -82,8 +90,12 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14p
 <body>
 <header>
   <h1 id="title">📒 交易紀錄</h1>
-  <span id="installBtn" class="hidden"><button class="btn" style="padding:6px 12px;font-size:13px">安裝 App</button></span>
+  <div style="display:flex;gap:8px;align-items:center">
+    <span id="installBtn" class="hidden"><button class="btn" style="padding:6px 12px;font-size:13px">安裝 App</button></span>
+    <button class="modeBtn" id="modeBtn" onclick="togglePaper()">💰 真實</button>
+  </div>
 </header>
+<div class="paperBar">🧪 模擬交易中：這裡的紀錄、持股和統計與真實帳戶完全分開</div>
 
 <main>
   <!-- 交易紀錄 -->
@@ -115,6 +127,16 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14p
 
   <!-- 設定 -->
   <section id="view-set" class="hidden">
+    <div class="card">
+      <h3>🧪 模擬交易</h3>
+      <p class="muted" style="font-size:13px;margin-top:0">點畫面右上角的「💰 真實／🧪 模擬」切換。模擬帳戶用虛擬資金，紀錄、持股和統計都跟真實帳戶分開。</p>
+      <div class="grid2">
+        <div><label>台股初始資金（NT$）</label><input id="setPaperTw" type="number" step="any" inputmode="decimal"></div>
+        <div><label>美股初始資金（US$）</label><input id="setPaperUs" type="number" step="any" inputmode="decimal"></div>
+      </div>
+      <button class="btn block" style="margin-top:14px" onclick="saveSettings()">儲存設定</button>
+      <button class="btn danger block" style="margin-top:8px" onclick="resetPaper()">重設模擬帳戶（刪除所有模擬交易）</button>
+    </div>
     <div class="card">
       <h3>🇹🇼 台股手續費</h3>
       <label>手續費率（%）</label><input id="setFee" type="number" step="0.0001" inputmode="decimal">
@@ -252,7 +274,7 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14p
 <script src="stocks.js"></script>
 <script>
 const KEY='stockJournal.v1', SKEY='stockJournal.settings';
-const DEFAULT_SET={fee:0.1425,disc:1,min:20,tax:0.3,etfTax:0.1,dayTax:0.15,usFee:0,usMin:0,usFixed:0,usSell:0};
+const DEFAULT_SET={fee:0.1425,disc:1,min:20,tax:0.3,etfTax:0.1,dayTax:0.15,usFee:0,usMin:0,usFixed:0,usSell:0,paperTw:1000000,paperUs:10000};
 let trades=JSON.parse(localStorage.getItem(KEY)||'[]');
 let settings=Object.assign({},DEFAULT_SET,JSON.parse(localStorage.getItem(SKEY)||'{}'));
 const STKEY='stockJournal.strategies';
@@ -270,12 +292,15 @@ const sign=n=>(n>0?'+':'')+fmt(n);
 const guessMkt=sym=>/^[A-Z]/i.test(sym||'')?'us':'tw';
 const mktOf=t=>t.mkt||guessMkt(t.sym);
 const dec=m=>m==='us'?2:0;
-const money=(n,m)=>(m==='us'?'US$':'$')+fmt(n,dec(m));
+const money=(n,m)=>(n<0?'-':'')+(m==='us'?'US$':'$')+fmt(Math.abs(n),dec(m));
 const signM=(n,m)=>(n>0?'+':n<0?'-':'')+(m==='us'?'US$':'')+fmt(Math.abs(n),dec(m));
 const r2=n=>Math.round(n*100)/100;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 const persist=()=>localStorage.setItem(KEY,JSON.stringify(trades));
+let paperMode=localStorage.getItem('stockJournal.mode')==='paper';
+const inMode=t=>!!t.paper===paperMode;
+const modeTrades=()=>trades.filter(inMode);
 
 function calcFees(s,price,qty,day,etf,m){
   const amt=price*qty;
@@ -292,8 +317,11 @@ function calcFees(s,price,qty,day,etf,m){
 }
 
 /* 依時間順序以移動平均成本法計算持股與已實現損益 */
-function compute(){
-  const sorted=[...trades].sort((a,b)=>a.date.localeCompare(b.date)||a.created-b.created);
+function compute(){return computeSet(modeTrades())}
+/* 真實與模擬各自計算，合併損益（給策略頁同時顯示兩者） */
+function allPnl(){return Object.assign({},computeSet(trades.filter(t=>!t.paper)).pnl,computeSet(trades.filter(t=>t.paper)).pnl)}
+function computeSet(list){
+  const sorted=[...list].sort((a,b)=>a.date.localeCompare(b.date)||a.created-b.created);
   const pos={}, pnl={};
   for(const t of sorted){
     const p=pos[t.sym]||(pos[t.sym]={sym:t.sym,name:t.name,mkt:mktOf(t),qty:0,cost:0,realized:0});
@@ -317,17 +345,18 @@ function compute(){
 /* ---------- 畫面 ---------- */
 function render(){
   const {pos,pnl}=compute();
-  renderTrades(pnl); renderPos(pos); renderStats(pos,pnl); renderStrats(pnl); fillLists();
+  renderTrades(pnl); renderPos(pos); renderStats(pos,pnl); renderStrats(allPnl()); fillLists();
 }
 
 function renderTrades(pnl){
   const q=$('search').value.trim().toLowerCase(), fs=$('fltSide').value, fm=$('fltMonth').value;
-  const months=[...new Set(trades.map(t=>t.date.slice(0,7)))].sort().reverse();
+  const mine=modeTrades();
+  const months=[...new Set(mine.map(t=>t.date.slice(0,7)))].sort().reverse();
   const sel=$('fltMonth'); const cur=sel.value;
   sel.innerHTML='<option value="">全部月份</option>'+months.map(m=>`<option ${m===cur?'selected':''}>${m}</option>`).join('');
-  let list=[...trades].sort((a,b)=>b.date.localeCompare(a.date)||b.created-a.created)
+  let list=[...mine].sort((a,b)=>b.date.localeCompare(a.date)||b.created-a.created)
     .filter(t=>(!fs||t.side===fs)&&(!fm||t.date.startsWith(fm))&&(!q||[t.sym,t.name,t.strat,t.reason,t.review,t.mood].join(' ').toLowerCase().includes(q)));
-  if(!list.length){$('tradeList').innerHTML=`<div class="empty">${trades.length?'沒有符合的紀錄':'還沒有交易紀錄<br>點右下角 ＋ 新增第一筆吧！'}</div>`;return}
+  if(!list.length){$('tradeList').innerHTML=`<div class="empty">${mine.length?'沒有符合的紀錄':paperMode?'還沒有模擬交易<br>點右下角 ＋ 下一筆試單吧！<br><br><span style="font-size:13px">用虛擬資金練習，不影響真實紀錄。</span>':'還沒有交易紀錄<br>點右下角 ＋ 新增第一筆吧！'}</div>`;return}
   $('tradeList').innerHTML=list.map(t=>{
     const r=pnl[t.id], m=mktOf(t);
     const tags=(t.strat||'').split(/[,，]/).map(s=>s.trim()).filter(Boolean).map(s=>`<span class="tag">${esc(s)}</span>`).join('');
@@ -343,10 +372,25 @@ function renderTrades(pnl){
 }
 
 const fmtQty=q=>fmt(q,q%1?4:0).replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');
+function paperCash(m){
+  const cap=m==='us'?settings.paperUs:settings.paperTw;
+  let cash=cap;
+  trades.filter(t=>t.paper&&mktOf(t)===m).forEach(t=>cash+=t.side==='buy'?-(t.price*t.qty+t.fee):(t.price*t.qty-t.fee-t.tax));
+  return {cap,cash};
+}
+function paperCards(pos){
+  return ['tw','us'].filter(m=>m==='tw'||trades.some(t=>t.paper&&mktOf(t)==='us')).map(m=>{
+    const {cap,cash}=paperCash(m), cost=Object.values(pos).filter(p=>p.mkt===m).reduce((a,p)=>a+p.cost,0), tot=cash+cost, ret=cap?(tot-cap)/cap*100:0;
+    return `<div class="card"><h3>🧪 ${m==='us'?'美股':'台股'}模擬帳戶</h3>
+      <div class="grid2"><div class="stat"><div class="label">可用資金</div><div class="val ${cash<0?'down':''}">${money(cash,m)}</div></div>
+      <div class="stat"><div class="label">持股成本</div><div class="val">${money(cost,m)}</div></div></div>
+      <div class="row" style="margin-top:10px;font-size:14px"><span class="muted">初始資金 ${money(cap,m)}，已實現報酬</span><strong class="${cls(tot-cap)}">${signM(tot-cap,m)}（${ret.toFixed(2)}%）</strong></div></div>`}).join('');
+}
 function renderPos(pos){
   const all=Object.values(pos).filter(p=>p.qty>1e-9);
-  if(!all.length){$('posList').innerHTML='<div class="empty">目前沒有持股</div>';return}
-  let html='';
+  const top=paperMode?paperCards(pos):'';
+  if(!all.length){$('posList').innerHTML=top+'<div class="empty">目前沒有持股</div>';return}
+  let html=top;
   for(const m of ['tw','us']){
     const hold=all.filter(p=>p.mkt===m).sort((a,b)=>b.cost-a.cost);
     if(!hold.length) continue;
@@ -366,7 +410,7 @@ function renderPos(pos){
 function setStatMkt(m){statMkt=m;const {pos,pnl}=compute();renderStats(pos,pnl)}
 function renderStats(pos,pnl){
   const allSells=trades.filter(t=>t.side==='sell'&&pnl[t.id]);
-  if(!allSells.length){$('statsBox').innerHTML='<div class="empty">還沒有賣出紀錄，<br>完成第一筆平倉後就會出現統計</div>';return}
+  if(!allSells.length){$('statsBox').innerHTML=`<div class="empty">${paperMode?'還沒有模擬平倉紀錄，':'還沒有賣出紀錄，'}<br>完成第一筆平倉後就會出現統計</div>`;return}
   const has={tw:allSells.some(t=>mktOf(t)==='tw'),us:allSells.some(t=>mktOf(t)==='us')};
   if(!statMkt||!has[statMkt]) statMkt=has.tw?'tw':'us';
   const M=statMkt, sign=n=>signM(n,M);
@@ -377,7 +421,7 @@ function renderStats(pos,pnl){
   const wins=vals.filter(v=>v>0), losses=vals.filter(v=>v<0);
   const avgW=wins.length?wins.reduce((a,b)=>a+b,0)/wins.length:0;
   const avgL=losses.length?losses.reduce((a,b)=>a+b,0)/losses.length:0;
-  const fees=trades.filter(t=>mktOf(t)===M).reduce((s,t)=>s+t.fee+t.tax,0);
+  const fees=modeTrades().filter(t=>mktOf(t)===M).reduce((s,t)=>s+t.fee+t.tax,0);
   const best=Math.max(...vals), worst=Math.min(...vals);
   // 月損益
   const byM={}; sells.forEach(t=>{const m=t.date.slice(0,7);byM[m]=(byM[m]||0)+pnl[t.id].pnl});
@@ -431,6 +475,14 @@ function setSide(s){side=s;document.querySelectorAll('#sideSeg button').forEach(
 function setRating(n){rating=n;$('stars').innerHTML=[1,2,3,4,5].map(i=>`<button type="button" class="${i<=n?'on':''}" onclick="setRating(${i===n?0:i})">★</button>`).join('')}
 document.querySelectorAll('#sideSeg button').forEach(b=>b.onclick=()=>setSide(b.dataset.s));
 
+function paperHint(m,net){
+  const t=trades.find(x=>x.id===editingId);
+  if(!(t?t.paper:paperMode)) return '';
+  let {cash}=paperCash(m);
+  if(t&&mktOf(t)===m) cash+=t.side==='buy'?(t.price*t.qty+t.fee):-(t.price*t.qty-t.fee-t.tax); // 編輯時先扣回原本這筆
+  const after=side==='buy'?cash-net:cash+net;
+  return `<div class="row" style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)"><span class="muted">🧪 模擬可用資金</span><span>${money(cash,m)} → <strong class="${after<0?'down':''}">${money(after,m)}</strong></span></div>${after<0?'<div class="down" style="font-size:12px">⚠️ 模擬資金不足（仍可儲存）</div>':''}`;
+}
 function updateCalc(){
   const price=+$('fPrice').value||0, qty=+$('fQty').value||0, day=mkt==='tw'&&$('fDay').checked, M=mkt;
   const manual=$('fManual').checked; $('manualBox').classList.toggle('hidden',!manual);
@@ -452,7 +504,7 @@ function updateCalc(){
   $('calcBox').innerHTML=`<div class="row"><span class="muted">成交金額${M==='us'?'（US$）':''}</span><span>${fmt(amt,d)}</span></div>
     <div class="row"><span class="muted">手續費</span><span>${fmt(fee,d)}</span></div>
     ${side==='sell'&&(M==='tw'||tax)?`<div class="row"><span class="muted">${M==='us'?'賣出規費':'證交稅'}</span><span>${fmt(tax,d)}</span></div>`:''}
-    <div class="row"><strong>${side==='buy'?'應付金額':'實收金額'}</strong><strong>${fmt(net,d)}</strong></div>${extra}`;
+    <div class="row"><strong>${side==='buy'?'應付金額':'實收金額'}</strong><strong>${fmt(net,d)}</strong></div>${extra}${paperHint(M,net)}`;
 }
 ['fPrice','fQty','fDay','fManual','fFee','fTax'].forEach(id=>$(id).addEventListener('input',updateCalc));
 /* ---------- 代號 → 名稱 ---------- */
@@ -514,7 +566,7 @@ if(navigator.onLine&&(!liveList||Date.now()-liveList.t>7*864e5)) setTimeout(()=>
 
 function openForm(id){
   editingId=id||null; const t=trades.find(x=>x.id===id)||{};
-  $('dlgTitle').textContent=id?'編輯交易':'新增交易';
+  $('dlgTitle').textContent=((id?t.paper:paperMode)?'🧪 ':'')+(id?'編輯':'新增')+((id?t.paper:paperMode)?'模擬交易':'交易');
   $('delBtn').classList.toggle('hidden',!id);
   $('fDate').value=t.date||today(); $('fSym').value=t.sym||''; $('fName').value=t.name||'';
   $('fPrice').value=t.price??''; $('fQty').value=t.qty??''; $('fDay').checked=!!t.day;
@@ -533,7 +585,7 @@ function saveTrade(){
   updateCalc();
   const old=trades.find(x=>x.id===editingId);
   const t={id:editingId||Date.now().toString(36)+Math.random().toString(36).slice(2,6),created:old?.created||Date.now(),
-    side,mkt,date:$('fDate').value||today(),sym,name:$('fName').value.trim(),price,qty,day:mkt==='tw'&&$('fDay').checked,
+    paper:old?!!old.paper:paperMode,side,mkt,date:$('fDate').value||today(),sym,name:$('fName').value.trim(),price,qty,day:mkt==='tw'&&$('fDay').checked,
     manual:$('fManual').checked,fee:+$('fFee').value||0,tax:side==='sell'?(+$('fTax').value||0):0,
     strat:$('fStrat').value.trim(),reason:$('fReason').value.trim(),stop:$('fStop').value?+$('fStop').value:null,
     target:$('fTarget').value?+$('fTarget').value:null,mood:$('fMood').value,rating,review:$('fReview').value.trim()};
@@ -549,14 +601,14 @@ const tagsOf=t=>(t.strat||'').split(/[,，]/).map(x=>x.trim().toLowerCase()).fil
 function stratPerf(title,pnl){
   const key=title.trim().toLowerCase(), out={};
   trades.filter(t=>t.side==='sell'&&pnl[t.id]&&tagsOf(t).includes(key)).forEach(t=>{
-    const m=mktOf(t), o=out[m]||(out[m]={n:0,w:0,p:0}); o.n++; o.p+=pnl[t.id].pnl; if(pnl[t.id].pnl>0)o.w++});
+    const m=(t.paper?'p':'')+mktOf(t), o=out[m]||(out[m]={n:0,w:0,p:0}); o.n++; o.p+=pnl[t.id].pnl; if(pnl[t.id].pnl>0)o.w++});
   const open=trades.filter(t=>t.side==='buy'&&tagsOf(t).includes(key)).length;
   return {out,open};
 }
 function perfHtml(title,pnl){
   const {out,open}=stratPerf(title,pnl), ms=Object.keys(out);
   if(!ms.length) return `<div class="perf muted">${open?`已有 ${open} 筆買進，尚無平倉紀錄`:'還沒有交易使用這個策略（在交易的「策略/標籤」填入同名即可）'}</div>`;
-  return ms.map(m=>{const o=out[m];return `<div class="perf"><span>${m==='us'?'🇺🇸':'🇹🇼'} ${o.n} 筆平倉</span><span>勝率 ${(o.w/o.n*100).toFixed(0)}%</span><strong class="${cls(o.p)}">${signM(o.p,m)}</strong></div>`}).join('');
+  return ms.sort().map(m=>{const o=out[m], mk=m.replace('p','');return `<div class="perf">${m[0]==='p'?'<span class="tag paper">🧪 模擬</span>':''}<span>${mk==='us'?'🇺🇸':'🇹🇼'} ${o.n} 筆平倉</span><span>勝率 ${(o.w/o.n*100).toFixed(0)}%</span><strong class="${cls(o.p)}">${signM(o.p,mk)}</strong></div>`}).join('');
 }
 function renderStrats(pnl){
   if(!strategies.length){$('stratBox').innerHTML=`<div class="empty">還沒有策略筆記<br>點右下角 ＋ 寫下你目前的交易策略<br><br><span style="font-size:13px">把進場、出場、停損規則寫清楚，<br>交易時照表操課，事後也好檢討。</span></div>`;return}
@@ -573,7 +625,7 @@ function openStrat(id){
   $('sTitleHead').textContent=id?'編輯策略':'新增策略'; $('sDel').classList.toggle('hidden',!id);
   $('sTitle').value=x.title||''; $('sStatus').value=x.status||'active'; $('sMkt').value=x.mkt||'all';
   S_FIELDS.forEach(([k])=>$('s'+k[0].toUpperCase()+k.slice(1)).value=x[k]||'');
-  $('sPerf').innerHTML=id?`<label>實際績效</label>${perfHtml(x.title,compute().pnl)}`:'';
+  $('sPerf').innerHTML=id?`<label>實際績效</label>${perfHtml(x.title,allPnl())}`:'';
   const h=(x.history||[]).slice().reverse();
   $('sHistBox').classList.toggle('hidden',!h.length); $('sHistBox').open=false;
   $('sHist').innerHTML=h.map(v=>`<div class="ver"><div class="muted" style="font-size:12px">${new Date(v.t).toLocaleString('zh-TW',{dateStyle:'medium',timeStyle:'short'})} 儲存的版本${v.title!==x.title?`（名稱：${esc(v.title)}）`:''}</div>
@@ -600,23 +652,37 @@ function saveStrat(){
 function deleteStrat(){if(confirm('確定刪除這個策略筆記？（交易紀錄不受影響）')){strategies=strategies.filter(v=>v.id!==editingSid);persistS();dlgS.close();render()}}
 const dlgS=$('dlgS');
 
+/* ---------- 真實 / 模擬 切換 ---------- */
+function applyMode(){
+  document.body.classList.toggle('paper',paperMode);
+  $('modeBtn').textContent=paperMode?'🧪 模擬':'💰 真實';
+  $('title').textContent=(paperMode&&P_TITLES[view])||TITLES[view];
+  document.querySelector('meta[name=theme-color]').content=paperMode?'#6d28d9':'#1f2937';
+}
+function togglePaper(){paperMode=!paperMode;localStorage.setItem('stockJournal.mode',paperMode?'paper':'real');statMkt=null;applyMode();render();window.scrollTo(0,0)}
+function resetPaper(){const n=trades.filter(t=>t.paper).length;if(!n){alert('目前沒有模擬交易');return}
+  if(confirm(`確定刪除全部 ${n} 筆模擬交易？真實紀錄不受影響。`)){trades=trades.filter(t=>!t.paper);persist();render();alert('模擬帳戶已重設')}}
+
 /* ---------- 導覽 ---------- */
+const P_TITLES={trades:'🧪 模擬交易紀錄',pos:'🧪 模擬持股',stats:'🧪 模擬績效'};
 const TITLES={trades:'📒 交易紀錄',pos:'💼 目前持股',stats:'📊 績效統計',strat:'🧭 我的策略',set:'⚙️ 設定'};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   view=b.dataset.v;
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));
   document.querySelectorAll('main>section').forEach(s=>s.classList.toggle('hidden',s.id!=='view-'+view));
-  $('title').textContent=TITLES[view]; $('fab').classList.toggle('hidden',view==='set'); window.scrollTo(0,0);
+  applyMode(); $('fab').classList.toggle('hidden',view==='set'); window.scrollTo(0,0);
 });
 ['search','fltSide','fltMonth'].forEach(id=>$(id).addEventListener('input',()=>renderTrades(compute().pnl)));
 
 /* ---------- 設定 / 備份 ---------- */
 function loadSettings(){$('setFee').value=settings.fee;$('setDisc').value=settings.disc;$('setMin').value=settings.min;$('setTax').value=settings.tax;$('setDayTax').value=settings.dayTax;$('setEtfTax').value=settings.etfTax;
-  $('setUsFee').value=settings.usFee;$('setUsMin').value=settings.usMin;$('setUsFixed').value=settings.usFixed;$('setUsSell').value=settings.usSell}
+  $('setUsFee').value=settings.usFee;$('setUsMin').value=settings.usMin;$('setUsFixed').value=settings.usFixed;$('setUsSell').value=settings.usSell;
+  $('setPaperTw').value=settings.paperTw;$('setPaperUs').value=settings.paperUs}
 function saveSettings(){
   settings={fee:+$('setFee').value||0,disc:+$('setDisc').value||1,min:+$('setMin').value||0,tax:+$('setTax').value||0,dayTax:+$('setDayTax').value||0,etfTax:+$('setEtfTax').value||0,
-    usFee:+$('setUsFee').value||0,usMin:+$('setUsMin').value||0,usFixed:+$('setUsFixed').value||0,usSell:+$('setUsSell').value||0};
-  localStorage.setItem(SKEY,JSON.stringify(settings)); alert('已儲存（只影響之後新增的交易）');
+    usFee:+$('setUsFee').value||0,usMin:+$('setUsMin').value||0,usFixed:+$('setUsFixed').value||0,usSell:+$('setUsSell').value||0,
+    paperTw:+$('setPaperTw').value||0,paperUs:+$('setPaperUs').value||0};
+  localStorage.setItem(SKEY,JSON.stringify(settings)); render(); alert('已儲存（手續費設定只影響之後新增的交易）');
 }
 const isApp=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
 async function download(name,text,type){
@@ -628,10 +694,10 @@ async function download(name,text,type){
   }const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function exportJSON(){download(`交易筆記備份_${today()}.json`,JSON.stringify({version:2,settings,trades,strategies},null,2),'application/json')}
 function exportCSV(){
-  const {pnl}=compute();
-  const head=['日期','市場','幣別','買賣','代號','名稱','價格','股數','當沖','手續費','證交稅','已實現損益','策略','心情','自評','停損','目標','理由','檢討'];
+  const pnl=allPnl();
+  const head=['帳戶','日期','市場','幣別','買賣','代號','名稱','價格','股數','當沖','手續費','證交稅','已實現損益','策略','心情','自評','停損','目標','理由','檢討'];
   const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
-  const rows=[...trades].sort((a,b)=>a.date.localeCompare(b.date)).map(t=>[t.date,mktOf(t)==='us'?'美股':'台股',mktOf(t)==='us'?'USD':'TWD',t.side==='buy'?'買':'賣',t.sym,t.name,t.price,t.qty,t.day?'是':'',t.fee,t.tax,pnl[t.id]?r2(pnl[t.id].pnl):'',t.strat,t.mood,t.rating||'',t.stop??'',t.target??'',t.reason,t.review].map(q).join(','));
+  const rows=[...trades].sort((a,b)=>a.date.localeCompare(b.date)).map(t=>[t.paper?'模擬':'真實',t.date,mktOf(t)==='us'?'美股':'台股',mktOf(t)==='us'?'USD':'TWD',t.side==='buy'?'買':'賣',t.sym,t.name,t.price,t.qty,t.day?'是':'',t.fee,t.tax,pnl[t.id]?r2(pnl[t.id].pnl):'',t.strat,t.mood,t.rating||'',t.stop??'',t.target??'',t.reason,t.review].map(q).join(','));
   download(`交易紀錄_${today()}.csv`,'﻿'+[head.map(q).join(','),...rows].join('\r\n'),'text/csv');
 }
 function importJSON(e){
@@ -655,7 +721,7 @@ $('installBtn').onclick=async()=>{if(!deferredPrompt)return;deferredPrompt.promp
 if(!isApp && 'serviceWorker' in navigator && location.protocol!=='file:') navigator.serviceWorker.register('sw.js');
 if(navigator.storage&&navigator.storage.persist) navigator.storage.persist();
 
-loadSettings(); render();
+loadSettings(); applyMode(); render();
 </script>
 </body>
 </html>
