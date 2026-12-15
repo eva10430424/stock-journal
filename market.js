@@ -6,6 +6,10 @@ let links=JSON.parse(localStorage.getItem(LKEY)||'null');
 const persistD=()=>localStorage.setItem(JKEY,JSON.stringify(dailies));
 const persistE=()=>localStorage.setItem(EKEY,JSON.stringify(events));
 const persistL=()=>localStorage.setItem(LKEY,JSON.stringify(links));
+const NKEY='stockJournal.notes';
+let notes=JSON.parse(localStorage.getItem(NKEY)||'[]');
+const persistN=()=>localStorage.setItem(NKEY,JSON.stringify(notes));
+let editingNid=null, noteQ='';
 let mktTab='day', editingDid=null, editingEid=null, editingLid=null;
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 
@@ -76,10 +80,10 @@ function openLink(url){
 
 function renderMkt(){
   document.querySelectorAll('#mktTabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===mktTab));
-  if(mktTab==='day') renderDays(); else if(mktTab==='cal') renderEvents(); else renderLinks();
+  if(mktTab==='day') renderDays(); else if(mktTab==='cal') renderEvents(); else if(mktTab==='note') renderNotes(); else renderLinks();
 }
 document.querySelectorAll('#mktTabs button').forEach(b=>b.onclick=()=>{mktTab=b.dataset.t;renderMkt();window.scrollTo(0,0)});
-function mktAdd(){mktTab==='day'?openDay():mktTab==='cal'?openEvent():openLinkForm()}
+function mktAdd(){mktTab==='day'?openDay():mktTab==='cal'?openEvent():mktTab==='note'?openNote():openLinkForm()}
 
 /* ---------- 每日盤記 ---------- */
 function renderDays(){
@@ -170,6 +174,44 @@ function saveEvent(){
 }
 function deleteEvent(){if(confirm('確定刪除這個題材事件？')){events=events.filter(x=>x.id!==editingEid);persistE();dlgE.close();renderMkt()}}
 
+/* ---------- 自由筆記 ---------- */
+const fmtTime=t=>new Date(t).toLocaleString('zh-TW',{year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+function renderNotes(){
+  if(!$('noteSearch')){
+    $('mktBox').innerHTML=`<div class="card" style="padding:10px"><input id="noteSearch" placeholder="🔍 搜尋筆記"></div><div id="noteList"></div>`;
+    $('noteSearch').value=noteQ;
+    $('noteSearch').addEventListener('input',e=>{noteQ=e.target.value;renderNoteList()});
+  }
+  renderNoteList();
+}
+function renderNoteList(){
+  const q=noteQ.trim().toLowerCase();
+  const list=[...notes].sort((a,b)=>b.updated-a.updated).filter(n=>!q||(n.title+' '+n.body).toLowerCase().includes(q));
+  $('noteList').innerHTML=list.length?list.map(n=>{
+    const lines=n.body.split('\n'), head=n.title||lines[0]||'（無標題）', rest=n.title?n.body:lines.slice(1).join('\n').trim();
+    return `<div class="card trade" onclick="openNote('${n.id}')">
+    <div class="row"><strong>${esc(head)}</strong><span class="muted" style="font-size:12px;white-space:nowrap">${new Date(n.updated).toLocaleDateString('zh-TW')}</span></div>
+    ${rest?`<div class="note" style="-webkit-line-clamp:3">${esc(rest)}</div>`:''}</div>`}).join('')
+    :`<div class="empty">${notes.length?'沒有符合的筆記':'還沒有筆記<br>點右下角 ＋ 隨手記下任何想法'}</div>`;
+}
+function openNote(id){
+  editingNid=id||null; const n=notes.find(x=>x.id===id)||{};
+  $('nHead').textContent=id?'編輯筆記':'新增筆記'; $('nDel').classList.toggle('hidden',!id);
+  $('nTitle').value=n.title||''; $('nBody').value=n.body||'';
+  $('nMeta').textContent=id?`建立 ${fmtTime(n.created)}　最後修改 ${fmtTime(n.updated)}`:'';
+  dlgN.showModal(); dlgN.querySelector('.dlg-body').scrollTop=0;
+  if(!id) setTimeout(()=>$('nTitle').focus(),50);
+}
+function saveNote(){
+  const title=$('nTitle').value.trim(), body=$('nBody').value.replace(/\s+$/,'');
+  if(!title&&!body.trim()){dlgN.close();return}
+  const old=notes.find(x=>x.id===editingNid);
+  const n={id:editingNid||uid('n'),title,body,created:old?.created||Date.now(),updated:(old&&old.title===title&&old.body===body)?old.updated:Date.now()};
+  notes=old?notes.map(x=>x.id===n.id?n:x):[...notes,n];
+  persistN(); dlgN.close(); renderMkt();
+}
+function deleteNote(){if(confirm('確定刪除這則筆記？')){notes=notes.filter(x=>x.id!==editingNid);persistN();dlgN.close();renderMkt()}}
+
 /* ---------- 資料來源 ---------- */
 function renderLinks(){
   const groups=[...new Set(links.map(l=>l.group||'其他'))];
@@ -197,5 +239,5 @@ function saveLinkItem(){
 }
 function deleteLinkItem(){if(confirm('確定刪除這個連結？')){links=links.filter(x=>x.id!==editingLid);persistL();dlgL.close();renderMkt()}}
 
-const dlgD=$('dlgD'), dlgE=$('dlgE'), dlgL=$('dlgL');
+const dlgD=$('dlgD'), dlgE=$('dlgE'), dlgL=$('dlgL'), dlgN=$('dlgN');
 buildDayForm(); renderMkt();

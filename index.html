@@ -128,9 +128,10 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14p
   <!-- 盤記 -->
   <section id="view-mkt" class="hidden">
     <div class="seg" id="mktTabs" style="margin-bottom:10px">
-      <button data-t="day" class="n on">📝 每日盤記</button>
-      <button data-t="cal" class="n">📅 題材日曆</button>
-      <button data-t="src" class="n">🔗 資料來源</button>
+      <button data-t="day" class="n on">📝 盤記</button>
+      <button data-t="cal" class="n">📅 題材</button>
+      <button data-t="note" class="n">🗒 筆記</button>
+      <button data-t="src" class="n">🔗 來源</button>
     </div>
     <div id="mktBox"></div>
   </section>
@@ -173,7 +174,7 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14p
     </div>
     <div class="card">
       <h3>資料備份</h3>
-      <p class="muted" style="font-size:13px;margin-top:0">備份包含交易紀錄、策略筆記、盤記、題材日曆和資料來源。</p>
+      <p class="muted" style="font-size:13px;margin-top:0">備份包含交易紀錄、策略筆記、盤記、題材日曆、筆記和資料來源。</p>
       <p class="muted" style="font-size:13px;margin-top:0">資料只存在這支手機的瀏覽器裡。清除瀏覽器資料或換手機前，請先匯出備份！</p>
       <div class="grid2">
         <button class="btn" onclick="exportJSON()">匯出備份 (JSON)</button>
@@ -319,6 +320,21 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14p
     <label>來源網址</label><input id="eUrl" type="url" placeholder="https://">
     <label>筆記</label><textarea id="eNote" placeholder="為什麼重要？打算怎麼佈局？"></textarea>
     <button id="eDel" class="btn danger block hidden" style="margin-top:16px" onclick="deleteEvent()">刪除這個題材</button>
+  </div>
+</dialog>
+
+<!-- 自由筆記 -->
+<dialog id="dlgN">
+  <div class="dlg-head">
+    <button class="btn ghost" onclick="dlgN.close()">取消</button>
+    <strong id="nHead">新增筆記</strong>
+    <button class="btn" onclick="saveNote()">儲存</button>
+  </div>
+  <div class="dlg-body">
+    <label>標題</label><input id="nTitle" placeholder="標題（可空白）">
+    <label>內文</label><textarea id="nBody" style="min-height:45vh" placeholder="想記什麼都可以"></textarea>
+    <div class="muted" id="nMeta" style="font-size:12px;margin-top:6px"></div>
+    <button id="nDel" class="btn danger block hidden" style="margin-top:16px" onclick="deleteNote()">刪除這則筆記</button>
   </div>
 </dialog>
 
@@ -760,7 +776,7 @@ async function download(name,text,type){
       await Share.share({title:name,files:[r.uri]});}catch(e){if(!/cancel/i.test(e&&e.message||''))alert('匯出失敗：'+(e&&e.message||e))}
     return;
   }const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-function exportJSON(){download(`交易筆記備份_${today()}.json`,JSON.stringify({version:3,settings,trades,strategies,dailies,events,links},null,2),'application/json')}
+function exportJSON(){download(`交易筆記備份_${today()}.json`,JSON.stringify({version:4,settings,trades,strategies,dailies,events,notes,links},null,2),'application/json')}
 function exportCSV(){
   const pnl=allPnl();
   const head=['帳戶','日期','市場','幣別','買賣','代號','名稱','價格','股數','當沖','手續費','證交稅','已實現損益','策略','心情','自評','停損','目標','理由','檢討'];
@@ -778,13 +794,14 @@ function importJSON(e){
     const mergeArr=(cur,inc)=>{const ids=new Set(cur.map(v=>v.id));return mode?cur.concat(inc.filter(v=>!ids.has(v.id))):inc};
     if(Array.isArray(d.dailies)){dailies=mergeArr(dailies,d.dailies);persistD()}
     if(Array.isArray(d.events)){events=mergeArr(events,d.events);persistE()}
+    if(Array.isArray(d.notes)){notes=mergeArr(notes,d.notes);persistN()}
     if(Array.isArray(d.links)){links=mode?mergeArr(links,d.links):d.links;persistL()}
     if(Array.isArray(d.strategies)){const sids=new Set(strategies.map(v=>v.id));strategies=mode?strategies.concat(d.strategies.filter(v=>!sids.has(v.id))):d.strategies;persistS()}
     if(d.settings){settings=Object.assign({},DEFAULT_SET,d.settings);localStorage.setItem(SKEY,JSON.stringify(settings));loadSettings()}
     persist(); render(); renderMkt(); alert('匯入完成');
   }catch{alert('檔案格式不正確')}}; r.readAsText(f); e.target.value='';
 }
-function clearAll(){if(confirm('確定清除全部交易資料？此動作無法復原！\n建議先匯出備份。')&&confirm('再確認一次：真的要全部刪除？（交易紀錄、策略筆記、盤記與題材日曆）')){trades=[];strategies=[];dailies=[];events=[];persist();persistS();persistD();persistE();render();renderMkt()}}
+function clearAll(){if(confirm('確定清除全部交易資料？此動作無法復原！\n建議先匯出備份。')&&confirm('再確認一次：真的要全部刪除？（交易紀錄、策略筆記、盤記、題材日曆與筆記）')){trades=[];strategies=[];dailies=[];events=[];notes=[];persist();persistS();persistD();persistE();persistN();render();renderMkt()}}
 
 /* ---------- PWA ---------- */
 let deferredPrompt;
