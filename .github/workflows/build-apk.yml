@@ -44,12 +44,19 @@ jobs:
 
       - name: Build APK
         run: |
-          mkdir -p ~/.android
-          cp android-build/debug.keystore ~/.android/debug.keystore
           cd build/android
+          sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" app/build.gradle
+          grep -E "versionCode|versionName" app/build.gradle
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../../stock-journal.apk
+
+      - name: Sign with fixed key
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/apksigner sign --ks android-build/debug.keystore --ks-pass pass:android \
+            --ks-key-alias androiddebugkey --key-pass pass:android \
+            --out stock-journal.apk build/android/app/build/outputs/apk/debug/app-debug.apk
+          $BT/apksigner verify --print-certs stock-journal.apk | tee /dev/stderr | grep -qi "cb5d32db932877e988a6145e9e501086dc1f5bab10401068e7d845f2af497201" || { echo "簽章不是固定金鑰，停止發布"; exit 1; }
 
       - name: Publish release
         env:
