@@ -69,6 +69,14 @@ h3{margin:4px 0 10px;font-size:15px}
 .sugg-list div:active{background:var(--bg)}
 .sugg-list b{display:inline-block;min-width:60px}
 .hint{font-size:12px;margin-top:4px;min-height:16px}
+.st-sec{margin-top:8px}
+.st-sec .k{font-size:12px;color:var(--muted);margin-top:8px}
+.st-sec .v{white-space:pre-wrap;font-size:14px;line-height:1.5}
+.tag.active{background:#dbeafe;color:#1d4ed8}.tag.testing{background:#fef3c7;color:#b45309}.tag.retired{background:var(--line);color:var(--muted)}
+@media (prefers-color-scheme:dark){.tag.active{background:#172554;color:#93c5fd}.tag.testing{background:#3a2a05;color:#fcd34d}}
+.perf{display:flex;gap:12px;font-size:13px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);flex-wrap:wrap}
+details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14px}
+.ver{border-left:3px solid var(--line);padding:4px 0 4px 10px;margin:10px 0}
 </style>
 </head>
 <body>
@@ -98,6 +106,11 @@ h3{margin:4px 0 10px;font-size:15px}
   <!-- 統計 -->
   <section id="view-stats" class="hidden">
     <div id="statsBox"></div>
+  </section>
+
+  <!-- 策略 -->
+  <section id="view-strat" class="hidden">
+    <div id="stratBox"></div>
   </section>
 
   <!-- 設定 -->
@@ -143,12 +156,13 @@ h3{margin:4px 0 10px;font-size:15px}
   </section>
 </main>
 
-<button class="fab" id="fab" onclick="openForm()">＋</button>
+<button class="fab" id="fab" onclick="view==='strat'?openStrat():openForm()">＋</button>
 
 <nav>
   <button data-v="trades" class="active"><span class="ic">📒</span>紀錄</button>
   <button data-v="pos"><span class="ic">💼</span>持股</button>
   <button data-v="stats"><span class="ic">📊</span>統計</button>
+  <button data-v="strat"><span class="ic">🧭</span>策略</button>
   <button data-v="set"><span class="ic">⚙️</span>設定</button>
 </nav>
 
@@ -209,12 +223,42 @@ h3{margin:4px 0 10px;font-size:15px}
   </div>
 </dialog>
 
+<!-- 策略筆記 -->
+<dialog id="dlgS">
+  <div class="dlg-head">
+    <button class="btn ghost" onclick="dlgS.close()">取消</button>
+    <strong id="sTitleHead">新增策略</strong>
+    <button class="btn" onclick="saveStrat()">儲存</button>
+  </div>
+  <div class="dlg-body">
+    <label>策略名稱 *（和交易紀錄的「策略/標籤」同名，就會自動統計績效）</label>
+    <input id="sTitle" placeholder="例：均線突破波段">
+    <div class="grid2">
+      <div><label>狀態</label><select id="sStatus"><option value="active">✅ 使用中</option><option value="testing">🧪 測試中</option><option value="retired">💤 已停用</option></select></div>
+      <div><label>市場</label><select id="sMkt"><option value="all">台股＋美股</option><option value="tw">台股</option><option value="us">美股</option></select></div>
+    </div>
+    <label>核心想法 / 適用時機</label><textarea id="sIdea" placeholder="這個策略在賺什麼錢？適合什麼盤勢？"></textarea>
+    <label>進場條件</label><textarea id="sEntry" placeholder="例：&#10;1. 股價站上 20 日均線&#10;2. 成交量 > 5 日均量 1.5 倍&#10;3. 大盤在季線之上"></textarea>
+    <label>出場條件（停利）</label><textarea id="sExit" placeholder="例：跌破 10 日均線出一半，跌破 20 日均線全出"></textarea>
+    <label>停損規則</label><textarea id="sStop" placeholder="例：買進價 -7% 無條件停損"></textarea>
+    <label>資金控管 / 部位大小</label><textarea id="sSize" placeholder="例：單筆不超過總資金 10%，同時最多持有 5 檔"></textarea>
+    <label>其他筆記 / 檢討</label><textarea id="sNotes" placeholder="執行上的提醒、最近的觀察、想調整的地方…"></textarea>
+    <div id="sPerf"></div>
+    <details id="sHistBox"><summary>版本紀錄</summary><div id="sHist"></div></details>
+    <button id="sDel" class="btn danger block hidden" style="margin-top:16px" onclick="deleteStrat()">刪除這個策略</button>
+  </div>
+</dialog>
+
 <script src="stocks.js"></script>
 <script>
 const KEY='stockJournal.v1', SKEY='stockJournal.settings';
 const DEFAULT_SET={fee:0.1425,disc:1,min:20,tax:0.3,etfTax:0.1,dayTax:0.15,usFee:0,usMin:0,usFixed:0,usSell:0};
 let trades=JSON.parse(localStorage.getItem(KEY)||'[]');
 let settings=Object.assign({},DEFAULT_SET,JSON.parse(localStorage.getItem(SKEY)||'{}'));
+const STKEY='stockJournal.strategies';
+let strategies=JSON.parse(localStorage.getItem(STKEY)||'[]');
+const persistS=()=>localStorage.setItem(STKEY,JSON.stringify(strategies));
+let editingSid=null;
 let editingId=null, side='buy', rating=0, view='trades', mkt='tw', mktTouched=false, statMkt=null;
 const $=id=>document.getElementById(id);
 const dlg=$('dlg');
@@ -273,7 +317,7 @@ function compute(){
 /* ---------- 畫面 ---------- */
 function render(){
   const {pos,pnl}=compute();
-  renderTrades(pnl); renderPos(pos); renderStats(pos,pnl); fillLists();
+  renderTrades(pnl); renderPos(pos); renderStats(pos,pnl); renderStrats(pnl); fillLists();
 }
 
 function renderTrades(pnl){
@@ -367,7 +411,7 @@ function renderStats(pos,pnl){
 }
 
 function fillLists(){
-  const st=new Set(); trades.forEach(t=>(t.strat||'').split(/[,，]/).map(s=>s.trim()).filter(Boolean).forEach(s=>st.add(s)));
+  const st=new Set(strategies.filter(x=>x.status!=='retired').map(x=>x.title)); trades.forEach(t=>(t.strat||'').split(/[,，]/).map(s=>s.trim()).filter(Boolean).forEach(s=>st.add(s)));
   $('stratList').innerHTML=[...st].map(s=>`<option value="${esc(s)}">`).join('');
 }
 
@@ -498,8 +542,66 @@ function saveTrade(){
 }
 function deleteTrade(){if(confirm('確定要刪除這筆交易嗎？')){trades=trades.filter(x=>x.id!==editingId);persist();dlg.close();render()}}
 
+/* ---------- 策略筆記 ---------- */
+const S_FIELDS=[['idea','核心想法 / 適用時機'],['entry','進場條件'],['exit','出場條件'],['stop','停損規則'],['size','資金控管'],['notes','其他筆記']];
+const S_STATUS={active:'✅ 使用中',testing:'🧪 測試中',retired:'💤 已停用'};
+const tagsOf=t=>(t.strat||'').split(/[,，]/).map(x=>x.trim().toLowerCase()).filter(Boolean);
+function stratPerf(title,pnl){
+  const key=title.trim().toLowerCase(), out={};
+  trades.filter(t=>t.side==='sell'&&pnl[t.id]&&tagsOf(t).includes(key)).forEach(t=>{
+    const m=mktOf(t), o=out[m]||(out[m]={n:0,w:0,p:0}); o.n++; o.p+=pnl[t.id].pnl; if(pnl[t.id].pnl>0)o.w++});
+  const open=trades.filter(t=>t.side==='buy'&&tagsOf(t).includes(key)).length;
+  return {out,open};
+}
+function perfHtml(title,pnl){
+  const {out,open}=stratPerf(title,pnl), ms=Object.keys(out);
+  if(!ms.length) return `<div class="perf muted">${open?`已有 ${open} 筆買進，尚無平倉紀錄`:'還沒有交易使用這個策略（在交易的「策略/標籤」填入同名即可）'}</div>`;
+  return ms.map(m=>{const o=out[m];return `<div class="perf"><span>${m==='us'?'🇺🇸':'🇹🇼'} ${o.n} 筆平倉</span><span>勝率 ${(o.w/o.n*100).toFixed(0)}%</span><strong class="${cls(o.p)}">${signM(o.p,m)}</strong></div>`}).join('');
+}
+function renderStrats(pnl){
+  if(!strategies.length){$('stratBox').innerHTML=`<div class="empty">還沒有策略筆記<br>點右下角 ＋ 寫下你目前的交易策略<br><br><span style="font-size:13px">把進場、出場、停損規則寫清楚，<br>交易時照表操課，事後也好檢討。</span></div>`;return}
+  const order={active:0,testing:1,retired:2};
+  $('stratBox').innerHTML=[...strategies].sort((a,b)=>order[a.status]-order[b.status]||b.updated-a.updated).map(x=>{
+    const secs=S_FIELDS.filter(([k])=>x[k]).slice(0,3).map(([k,l])=>`<div class="k">${l}</div><div class="v">${esc(x[k])}</div>`).join('');
+    return `<div class="card trade" onclick="openStrat('${x.id}')" style="${x.status==='retired'?'opacity:.65':''}">
+      <div class="row"><div><span class="sym">${esc(x.title)}</span></div><span class="tag ${x.status}">${S_STATUS[x.status]}</span></div>
+      <div class="muted" style="font-size:12px;margin-top:2px">${x.mkt==='tw'?'台股 · ':x.mkt==='us'?'美股 · ':''}更新於 ${new Date(x.updated).toLocaleDateString('zh-TW')}${x.history&&x.history.length?` · ${x.history.length} 次修改`:''}</div>
+      <div class="st-sec">${secs}</div>${perfHtml(x.title,pnl)}</div>`}).join('');
+}
+function openStrat(id){
+  editingSid=id||null; const x=strategies.find(v=>v.id===id)||{};
+  $('sTitleHead').textContent=id?'編輯策略':'新增策略'; $('sDel').classList.toggle('hidden',!id);
+  $('sTitle').value=x.title||''; $('sStatus').value=x.status||'active'; $('sMkt').value=x.mkt||'all';
+  S_FIELDS.forEach(([k])=>$('s'+k[0].toUpperCase()+k.slice(1)).value=x[k]||'');
+  $('sPerf').innerHTML=id?`<label>實際績效</label>${perfHtml(x.title,compute().pnl)}`:'';
+  const h=(x.history||[]).slice().reverse();
+  $('sHistBox').classList.toggle('hidden',!h.length); $('sHistBox').open=false;
+  $('sHist').innerHTML=h.map(v=>`<div class="ver"><div class="muted" style="font-size:12px">${new Date(v.t).toLocaleString('zh-TW',{dateStyle:'medium',timeStyle:'short'})} 儲存的版本${v.title!==x.title?`（名稱：${esc(v.title)}）`:''}</div>
+    <div class="st-sec">${S_FIELDS.filter(([k])=>v[k]).map(([k,l])=>`<div class="k">${l}</div><div class="v">${esc(v[k])}</div>`).join('')}</div></div>`).join('');
+  dlgS.showModal(); dlgS.querySelector('.dlg-body').scrollTop=0;
+}
+function saveStrat(){
+  const title=$('sTitle').value.trim(); if(!title){alert('請輸入策略名稱');return}
+  const old=strategies.find(v=>v.id===editingSid);
+  const x={id:editingSid||'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),title,status:$('sStatus').value,mkt:$('sMkt').value,
+    created:old?.created||Date.now(),updated:Date.now(),history:old?.history||[]};
+  S_FIELDS.forEach(([k])=>x[k]=$('s'+k[0].toUpperCase()+k.slice(1)).value.trim());
+  if(old){
+    const changed=['title',...S_FIELDS.map(f=>f[0])].some(k=>(old[k]||'')!==(x[k]||''));
+    if(changed){const snap={t:old.updated,title:old.title};S_FIELDS.forEach(([k])=>snap[k]=old[k]);x.history=[...x.history,snap].slice(-50)}
+    else x.updated=old.updated;
+    // 改名時，一併更新交易紀錄裡的策略標籤
+    if(old.title!==title&&trades.some(t=>tagsOf(t).includes(old.title.toLowerCase()))&&confirm(`要把交易紀錄中標記「${old.title}」的也改成「${title}」嗎？`)){
+      trades.forEach(t=>{if(tagsOf(t).includes(old.title.toLowerCase()))t.strat=(t.strat||'').split(/[,，]/).map(v=>v.trim().toLowerCase()===old.title.toLowerCase()?title:v.trim()).filter(Boolean).join(', ')});persist()}
+    strategies=strategies.map(v=>v.id===x.id?x:v);
+  } else strategies.push(x);
+  persistS(); dlgS.close(); render();
+}
+function deleteStrat(){if(confirm('確定刪除這個策略筆記？（交易紀錄不受影響）')){strategies=strategies.filter(v=>v.id!==editingSid);persistS();dlgS.close();render()}}
+const dlgS=$('dlgS');
+
 /* ---------- 導覽 ---------- */
-const TITLES={trades:'📒 交易紀錄',pos:'💼 目前持股',stats:'📊 績效統計',set:'⚙️ 設定'};
+const TITLES={trades:'📒 交易紀錄',pos:'💼 目前持股',stats:'📊 績效統計',strat:'🧭 我的策略',set:'⚙️ 設定'};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   view=b.dataset.v;
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));
@@ -524,7 +626,7 @@ async function download(name,text,type){
       await Share.share({title:name,files:[r.uri]});}catch(e){if(!/cancel/i.test(e&&e.message||''))alert('匯出失敗：'+(e&&e.message||e))}
     return;
   }const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-function exportJSON(){download(`交易筆記備份_${today()}.json`,JSON.stringify({version:1,settings,trades},null,2),'application/json')}
+function exportJSON(){download(`交易筆記備份_${today()}.json`,JSON.stringify({version:2,settings,trades,strategies},null,2),'application/json')}
 function exportCSV(){
   const {pnl}=compute();
   const head=['日期','市場','幣別','買賣','代號','名稱','價格','股數','當沖','手續費','證交稅','已實現損益','策略','心情','自評','停損','目標','理由','檢討'];
@@ -537,13 +639,14 @@ function importJSON(e){
   const r=new FileReader(); r.onload=()=>{try{
     const d=JSON.parse(r.result); const list=Array.isArray(d)?d:d.trades;
     if(!Array.isArray(list))throw 0;
-    const mode=trades.length?confirm(`備份內有 ${list.length} 筆。\n按「確定」＝與現有資料合併\n按「取消」＝覆蓋現有資料`):true;
+    const mode=(trades.length||strategies.length)?confirm(`備份內有 ${list.length} 筆。\n按「確定」＝與現有資料合併\n按「取消」＝覆蓋現有資料`):true;
     if(mode){const ids=new Set(trades.map(t=>t.id));trades=trades.concat(list.filter(t=>!ids.has(t.id)))}else trades=list;
+    if(Array.isArray(d.strategies)){const sids=new Set(strategies.map(v=>v.id));strategies=mode?strategies.concat(d.strategies.filter(v=>!sids.has(v.id))):d.strategies;persistS()}
     if(d.settings){settings=Object.assign({},DEFAULT_SET,d.settings);localStorage.setItem(SKEY,JSON.stringify(settings));loadSettings()}
     persist(); render(); alert('匯入完成');
   }catch{alert('檔案格式不正確')}}; r.readAsText(f); e.target.value='';
 }
-function clearAll(){if(confirm('確定清除全部交易資料？此動作無法復原！\n建議先匯出備份。')&&confirm('再確認一次：真的要全部刪除？')){trades=[];persist();render()}}
+function clearAll(){if(confirm('確定清除全部交易資料？此動作無法復原！\n建議先匯出備份。')&&confirm('再確認一次：真的要全部刪除？（交易紀錄與策略筆記）')){trades=[];strategies=[];persist();persistS();render()}}
 
 /* ---------- PWA ---------- */
 let deferredPrompt;
