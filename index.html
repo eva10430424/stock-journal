@@ -125,6 +125,16 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14p
     <div id="stratBox"></div>
   </section>
 
+  <!-- 盤記 -->
+  <section id="view-mkt" class="hidden">
+    <div class="seg" id="mktTabs" style="margin-bottom:10px">
+      <button data-t="day" class="n on">📝 每日盤記</button>
+      <button data-t="cal" class="n">📅 題材日曆</button>
+      <button data-t="src" class="n">🔗 資料來源</button>
+    </div>
+    <div id="mktBox"></div>
+  </section>
+
   <!-- 設定 -->
   <section id="view-set" class="hidden">
     <div class="card">
@@ -163,6 +173,7 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14p
     </div>
     <div class="card">
       <h3>資料備份</h3>
+      <p class="muted" style="font-size:13px;margin-top:0">備份包含交易紀錄、策略筆記、盤記、題材日曆和資料來源。</p>
       <p class="muted" style="font-size:13px;margin-top:0">資料只存在這支手機的瀏覽器裡。清除瀏覽器資料或換手機前，請先匯出備份！</p>
       <div class="grid2">
         <button class="btn" onclick="exportJSON()">匯出備份 (JSON)</button>
@@ -173,18 +184,20 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14p
       <input type="file" id="importFile" accept=".json,application/json" class="hidden" onchange="importJSON(event)">
     </div>
     <div class="card muted" style="font-size:13px">
+      <div style="margin-bottom:6px;color:var(--text)">版本：<strong id="appVer"></strong></div>
       損益以「移動平均成本法」計算，賣出時扣除手續費與稅費。台股以新台幣、美股以美元分開計算。<br>台股慣例：紅色＝賺錢／上漲，綠色＝賠錢／下跌。
     </div>
   </section>
 </main>
 
-<button class="fab" id="fab" onclick="view==='strat'?openStrat():openForm()">＋</button>
+<button class="fab" id="fab" onclick="view==='strat'?openStrat():view==='mkt'?mktAdd():openForm()">＋</button>
 
 <nav>
   <button data-v="trades" class="active"><span class="ic">📒</span>紀錄</button>
   <button data-v="pos"><span class="ic">💼</span>持股</button>
   <button data-v="stats"><span class="ic">📊</span>統計</button>
   <button data-v="strat"><span class="ic">🧭</span>策略</button>
+  <button data-v="mkt"><span class="ic">📰</span>盤記</button>
   <button data-v="set"><span class="ic">⚙️</span>設定</button>
 </nav>
 
@@ -271,8 +284,63 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14p
   </div>
 </dialog>
 
+<!-- 每日盤記 -->
+<dialog id="dlgD">
+  <div class="dlg-head">
+    <button class="btn ghost" onclick="dlgD.close()">取消</button>
+    <strong id="dHead">新增盤記</strong>
+    <button class="btn" onclick="saveDay()">儲存</button>
+  </div>
+  <div class="dlg-body">
+    <label>日期</label><input id="dDate" type="date">
+    <h3 style="margin:16px 0 4px">✅ 今天的四件事</h3>
+    <div id="dChecks"></div>
+    <div id="dFields"></div>
+    <p class="muted" style="font-size:12px">只填你今天有查的就好，空白的欄位不會顯示。</p>
+    <button id="dDel" class="btn danger block hidden" style="margin-top:16px" onclick="deleteDay()">刪除這筆盤記</button>
+  </div>
+</dialog>
+
+<!-- 題材事件 -->
+<dialog id="dlgE">
+  <div class="dlg-head">
+    <button class="btn ghost" onclick="dlgE.close()">取消</button>
+    <strong id="eHead">新增題材</strong>
+    <button class="btn" onclick="saveEvent()">儲存</button>
+  </div>
+  <div class="dlg-body">
+    <div class="grid2">
+      <div><label>日期 *</label><input id="eDate" type="date"></div>
+      <div><label>結束日（展會等，可空白）</label><input id="eEnd" type="date"></div>
+    </div>
+    <label>事件名稱 *</label><input id="eTitle" placeholder="例：國防部無人機標案截標、GTC 大會">
+    <label>類別</label><select id="eCat"></select>
+    <label>相關個股 / 族群</label><input id="eStocks" placeholder="例：雷虎、漢翔；無人機族群">
+    <label>來源網址</label><input id="eUrl" type="url" placeholder="https://">
+    <label>筆記</label><textarea id="eNote" placeholder="為什麼重要？打算怎麼佈局？"></textarea>
+    <button id="eDel" class="btn danger block hidden" style="margin-top:16px" onclick="deleteEvent()">刪除這個題材</button>
+  </div>
+</dialog>
+
+<!-- 資料來源連結 -->
+<dialog id="dlgL">
+  <div class="dlg-head">
+    <button class="btn ghost" onclick="dlgL.close()">取消</button>
+    <strong id="lHead">新增連結</strong>
+    <button class="btn" onclick="saveLinkItem()">儲存</button>
+  </div>
+  <div class="dlg-body">
+    <label>分類</label><input id="lGroup" list="lGroups" placeholder="例：台股官方盤後"><datalist id="lGroups"></datalist>
+    <label>名稱 *</label><input id="lName" placeholder="例：蔡正華金錢道粉專">
+    <label>網址 *</label><input id="lUrl" type="url">
+    <label>說明（要看哪個頁面）</label><input id="lNote">
+    <button id="lDel" class="btn danger block hidden" style="margin-top:16px" onclick="deleteLinkItem()">刪除這個連結</button>
+  </div>
+</dialog>
+
 <script src="stocks.js"></script>
 <script>
+const APP_VER='dev';
 const KEY='stockJournal.v1', SKEY='stockJournal.settings';
 const DEFAULT_SET={fee:0.1425,disc:1,min:20,tax:0.3,etfTax:0.1,dayTax:0.15,usFee:0,usMin:0,usFixed:0,usSell:0,paperTw:1000000,paperUs:10000};
 let trades=JSON.parse(localStorage.getItem(KEY)||'[]');
@@ -665,7 +733,7 @@ function resetPaper(){const n=trades.filter(t=>t.paper).length;if(!n){alert('目
 
 /* ---------- 導覽 ---------- */
 const P_TITLES={trades:'🧪 模擬交易紀錄',pos:'🧪 模擬持股',stats:'🧪 模擬績效'};
-const TITLES={trades:'📒 交易紀錄',pos:'💼 目前持股',stats:'📊 績效統計',strat:'🧭 我的策略',set:'⚙️ 設定'};
+const TITLES={trades:'📒 交易紀錄',pos:'💼 目前持股',stats:'📊 績效統計',strat:'🧭 我的策略',mkt:'📰 盤記',set:'⚙️ 設定'};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   view=b.dataset.v;
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));
@@ -692,7 +760,7 @@ async function download(name,text,type){
       await Share.share({title:name,files:[r.uri]});}catch(e){if(!/cancel/i.test(e&&e.message||''))alert('匯出失敗：'+(e&&e.message||e))}
     return;
   }const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-function exportJSON(){download(`交易筆記備份_${today()}.json`,JSON.stringify({version:2,settings,trades,strategies},null,2),'application/json')}
+function exportJSON(){download(`交易筆記備份_${today()}.json`,JSON.stringify({version:3,settings,trades,strategies,dailies,events,links},null,2),'application/json')}
 function exportCSV(){
   const pnl=allPnl();
   const head=['帳戶','日期','市場','幣別','買賣','代號','名稱','價格','股數','當沖','手續費','證交稅','已實現損益','策略','心情','自評','停損','目標','理由','檢討'];
@@ -707,12 +775,16 @@ function importJSON(e){
     if(!Array.isArray(list))throw 0;
     const mode=(trades.length||strategies.length)?confirm(`備份內有 ${list.length} 筆。\n按「確定」＝與現有資料合併\n按「取消」＝覆蓋現有資料`):true;
     if(mode){const ids=new Set(trades.map(t=>t.id));trades=trades.concat(list.filter(t=>!ids.has(t.id)))}else trades=list;
+    const mergeArr=(cur,inc)=>{const ids=new Set(cur.map(v=>v.id));return mode?cur.concat(inc.filter(v=>!ids.has(v.id))):inc};
+    if(Array.isArray(d.dailies)){dailies=mergeArr(dailies,d.dailies);persistD()}
+    if(Array.isArray(d.events)){events=mergeArr(events,d.events);persistE()}
+    if(Array.isArray(d.links)){links=mode?mergeArr(links,d.links):d.links;persistL()}
     if(Array.isArray(d.strategies)){const sids=new Set(strategies.map(v=>v.id));strategies=mode?strategies.concat(d.strategies.filter(v=>!sids.has(v.id))):d.strategies;persistS()}
     if(d.settings){settings=Object.assign({},DEFAULT_SET,d.settings);localStorage.setItem(SKEY,JSON.stringify(settings));loadSettings()}
-    persist(); render(); alert('匯入完成');
+    persist(); render(); renderMkt(); alert('匯入完成');
   }catch{alert('檔案格式不正確')}}; r.readAsText(f); e.target.value='';
 }
-function clearAll(){if(confirm('確定清除全部交易資料？此動作無法復原！\n建議先匯出備份。')&&confirm('再確認一次：真的要全部刪除？（交易紀錄與策略筆記）')){trades=[];strategies=[];persist();persistS();render()}}
+function clearAll(){if(confirm('確定清除全部交易資料？此動作無法復原！\n建議先匯出備份。')&&confirm('再確認一次：真的要全部刪除？（交易紀錄、策略筆記、盤記與題材日曆）')){trades=[];strategies=[];dailies=[];events=[];persist();persistS();persistD();persistE();render();renderMkt()}}
 
 /* ---------- PWA ---------- */
 let deferredPrompt;
@@ -721,7 +793,9 @@ $('installBtn').onclick=async()=>{if(!deferredPrompt)return;deferredPrompt.promp
 if(!isApp && 'serviceWorker' in navigator && location.protocol!=='file:') navigator.serviceWorker.register('sw.js');
 if(navigator.storage&&navigator.storage.persist) navigator.storage.persist();
 
+$('appVer').textContent=APP_VER==='dev'?'網頁版':APP_VER;
 loadSettings(); applyMode(); render();
 </script>
+<script src="market.js"></script>
 </body>
 </html>

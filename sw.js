@@ -1,5 +1,5 @@
-const CACHE='stock-journal-v2';
-const FILES=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./stocks.js'];
+const CACHE='stock-journal-v3';
+const FILES=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./stocks.js','./market.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))));self.clients.claim()});
 self.addEventListener('fetch',e=>{
