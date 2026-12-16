@@ -79,13 +79,13 @@ function openLink(url){
 }
 
 /* ---------- 展開／摺疊、檢視、選單、刪除確認 ---------- */
-const OKEY='stockJournal.open';
+const OKEY='stockJournal.open2';
 let openState=JSON.parse(localStorage.getItem(OKEY)||'{}'); // id → true/false
-const isOpen=(id,def=false)=>id in openState?openState[id]:def;
-function toggleOpen(id,def=false){openState[id]=!isOpen(id,def);localStorage.setItem(OKEY,JSON.stringify(openState));renderMkt()}
+const isOpen=(id,def=true)=>id in openState?openState[id]:def;
+function toggleOpen(id,def=true){openState[id]=!isOpen(id,def);localStorage.setItem(OKEY,JSON.stringify(openState));renderMkt()}
 function setAllOpen(ids,v){ids.forEach(id=>openState[id]=v);localStorage.setItem(OKEY,JSON.stringify(openState));renderMkt()}
-const chev=(id,def=false)=>`<button class="chev" aria-label="展開或摺疊" onclick="event.stopPropagation();toggleOpen('${id}',${def})">${isOpen(id,def)?'▾':'▸'}</button>`;
-const toolbar=(ids,def=false)=>ids.length?`<div class="row" style="justify-content:flex-end;gap:6px;margin:0 0 8px">
+const chev=(id,def=true)=>`<button class="chev" aria-label="展開或摺疊" onclick="event.stopPropagation();toggleOpen('${id}',${def})">${isOpen(id,def)?'▾':'▸'}</button>`;
+const toolbar=(ids,def=true)=>ids.length?`<div class="row" style="justify-content:flex-end;gap:6px;margin:0 0 8px">
   <button class="btn ghost mini" onclick='setAllOpen(${JSON.stringify(ids)},true)'>全部展開</button>
   <button class="btn ghost mini" onclick='setAllOpen(${JSON.stringify(ids)},false)'>全部摺疊</button></div>`:'';
 const qUrl=u=>JSON.stringify(u).replace(/"/g,'&quot;');
@@ -137,7 +137,7 @@ function daySummary(d){
     ${d.limUp!=null||d.adv!=null?`<div style="font-size:13px;margin-top:2px" class="muted">漲 ${d.adv??'—'}／跌 ${d.dec??'—'}　漲停 ${d.limUp??'—'}　${d.fiOI!=null?`外資期貨 ${fmt(d.fiOI)} 口`:''}</div>`:''}
     ${d.soxx!=null||d.hack!=null||d.xbi!=null?`<div style="font-size:13px;margin-top:2px">🇺🇸 SOXX ${numC(d.soxx,1,'%')}　HACK ${numC(d.hack,1,'%')}　XBI ${numC(d.xbi,1,'%')}</div>`:''}
     ${tags?`<div style="margin-top:6px">${tags}</div>`:''}
-    ${d.plan?`<div class="note">📌 ${esc(d.plan)}</div>`:d.note?`<div class="note">${esc(d.note)}</div>`:''}`;
+    ${d.plan?`<div class="v" style="margin-top:6px;font-size:13px">📌 ${esc(d.plan)}</div>`:d.note?`<div class="v" style="margin-top:6px;font-size:13px">${esc(d.note)}</div>`:''}`;
 }
 function renderDays(){
   const list=[...dailies].sort((a,b)=>b.date.localeCompare(a.date));
@@ -206,7 +206,7 @@ let showPast=false;
 const evBadge=e=>{const n=daysUntil(e.date), ne=e.end?daysUntil(e.end):n;return {n,ne,txt:n>0?`D-${n}`:ne>=0?(n===0?'今天':'進行中'):'已過'}};
 function evDetail(e){
   return `${e.stocks?`<div style="font-size:13px;margin-top:4px">🎯 ${esc(e.stocks)}</div>`:''}
-    ${e.note?`<div class="note">${esc(e.note)}</div>`:''}
+    ${e.note?`<div class="v" style="margin-top:6px;font-size:13px">${esc(e.note)}</div>`:''}
     ${e.url?`<div style="margin-top:6px"><button class="btn ghost mini" onclick="event.stopPropagation();openLink(${qUrl(e.url)})">🔗 來源</button></div>`:''}`;
 }
 function renderEvents(){
