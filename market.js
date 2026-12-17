@@ -58,18 +58,26 @@ const D_GROUPS=[
 ];
 const D_FIELDS=D_GROUPS.flatMap(g=>g[1]);
 
+function updatePctHints(){
+  [['taiex','taiexChg'],['otc','otcChg']].forEach(([c,g])=>{const el=$('p_'+g); if(!el)return;
+    const v=pctOf($('d_'+c).value,$('d_'+g).value);
+    el.innerHTML=v==null?($('d_'+g).value&&!$('d_'+c).value?'<span class="muted">填入收盤指數就會算出 %</span>':''):`= <span class="${cls(v)}">${v>0?'+':''}${v.toFixed(2)}%</span>`});
+}
 function buildDayForm(){
   $('dChecks').innerHTML=CHECKS.map(([k,l])=>`<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0;color:var(--text);font-size:14px"><input type="checkbox" id="dc_${k}" style="width:auto;margin-top:3px">${l}</label>`).join('');
   $('dFields').innerHTML=D_GROUPS.map(([title,fs])=>{
     const nums=fs.filter(f=>f[2]==='num'), others=fs.filter(f=>f[2]!=='num');
     return `<h3 style="margin:18px 0 0">${title}</h3>`+
       others.filter(f=>f[2]==='text').map(([k,l,,ph])=>`<label>${l}</label><input id="d_${k}" placeholder="${ph||''}">`).join('')+
-      (nums.length?`<div class="grid2">${nums.map(([k,l])=>`<div><label>${l}</label><input id="d_${k}" type="number" step="any"></div>`).join('')}</div>`:'')+
+      (nums.length?`<div class="grid2">${nums.map(([k,l])=>`<div><label>${l}</label><input id="d_${k}" type="number" step="any">${['taiexChg','otcChg'].includes(k)?`<div class="hint" id="p_${k}"></div>`:''}</div>`).join('')}</div>`:'')+
       others.filter(f=>f[2]==='area').map(([k,l,,ph])=>`<label>${l}</label><textarea id="d_${k}" placeholder="${ph||''}"></textarea>`).join('');
   }).join('');
 }
 
 /* ---------- 共用 ---------- */
+/* 漲跌幅 % ＝ 漲跌點 ÷ 前一日收盤（今日收盤 − 漲跌點） */
+const pctOf=(close,chg)=>close==null||chg==null||close===''||chg===''||+close-+chg===0?null:+chg/(+close-+chg)*100;
+const pctC=(close,chg)=>{const v=pctOf(close,chg);return v==null?'':`<span class="${cls(v)}">（${v>0?'+':''}${v.toFixed(2)}%）</span>`};
 const numC=(v,d=0,suf='')=>v==null||v===''?'<span class="muted">—</span>':`<span class="${cls(v)}">${v>0?'+':''}${fmt(v,d)}${suf}</span>`;
 const daysUntil=d=>Math.round((new Date(d+'T00:00:00')-new Date(today()+'T00:00:00'))/864e5);
 function openLink(url){
@@ -136,7 +144,8 @@ function mktAdd(){mktTab==='day'?openDay():mktTab==='cal'?openEvent():mktTab==='
 /* ---------- 每日盤記 ---------- */
 function daySummary(d){
   const tags=[d.strong,d.limitSec].filter(Boolean).join('、').split(/[,，、]/).map(s=>s.trim()).filter(Boolean).slice(0,6).map(s=>`<span class="tag">${esc(s)}</span>`).join('');
-  return `${d.taiex!=null?`<div class="row" style="margin-top:6px;font-size:14px"><span>加權 ${fmt(d.taiex,2)}</span>${numC(d.taiexChg,2)}</div>`:''}
+  return `${d.taiex!=null?`<div class="row" style="margin-top:6px;font-size:14px"><span>加權 ${fmt(d.taiex,2)}</span><span>${numC(d.taiexChg,2)}${pctC(d.taiex,d.taiexChg)}</span></div>`:''}
+    ${d.otc!=null?`<div class="row" style="margin-top:2px;font-size:14px"><span>櫃買 ${fmt(d.otc,2)}</span><span>${numC(d.otcChg,2)}${pctC(d.otc,d.otcChg)}</span></div>`:''}
     ${d.fi!=null||d.it!=null||d.dl!=null?`<div style="font-size:13px;margin-top:4px">外資 ${numC(d.fi,1)}　投信 ${numC(d.it,1)}　自營 ${numC(d.dl,1)} 億</div>`:''}
     ${d.limUp!=null||d.adv!=null?`<div style="font-size:13px;margin-top:2px" class="muted">漲 ${d.adv??'—'}／跌 ${d.dec??'—'}　漲停 ${d.limUp??'—'}　${d.fiOI!=null?`外資期貨 ${fmt(d.fiOI)} 口`:''}</div>`:''}
     ${d.soxx!=null||d.hack!=null||d.xbi!=null?`<div style="font-size:13px;margin-top:2px">🇺🇸 SOXX ${numC(d.soxx,1,'%')}　HACK ${numC(d.hack,1,'%')}　XBI ${numC(d.xbi,1,'%')}</div>`:''}
@@ -164,7 +173,7 @@ function renderDays(){
     const done=CHECKS.filter(([k])=>d.checks?.[k]).length, o=isOpen(d.id);
     return `<div class="card trade" onclick="viewDay('${d.id}')">
       <div class="row"><div class="row" style="justify-content:flex-start;gap:6px">${chev(d.id)}<strong>${d.date}</strong></div>
-        <span style="font-size:13px">${!o&&d.taiexChg!=null?numC(d.taiexChg,2)+'　':''}<span class="muted" style="font-size:12px">${done}/4 ✓</span></span></div>
+        <span style="font-size:13px">${!o&&d.taiexChg!=null?(pctOf(d.taiex,d.taiexChg)!=null?pctC(d.taiex,d.taiexChg).replace(/[（）]/g,''):numC(d.taiexChg,2))+'　':''}<span class="muted" style="font-size:12px">${done}/4 ✓</span></span></div>
       ${o?daySummary(d):''}</div>`}).join('');
   $('mktBox').innerHTML=html;
 }
@@ -172,7 +181,7 @@ function viewDay(id){
   const d=dailies.find(x=>x.id===id); if(!d)return;
   const SIGNED={taiexChg:2,otcChg:2,fi:1,it:1,dl:1,margin:1,short:0,fiOI:0,itOI:0,soxx:1,hack:1,xbi:1};
   const val=(k,t)=>t!=='num'?`<span style="white-space:pre-wrap">${esc(d[k])}</span>`:
-    k in SIGNED?numC(d[k],SIGNED[k],['soxx','hack','xbi'].includes(k)?'%':''):fmt(d[k],['taiex','otc'].includes(k)?2:0);
+    k in SIGNED?numC(d[k],SIGNED[k],['soxx','hack','xbi'].includes(k)?'%':'')+(k==='taiexChg'?pctC(d.taiex,d.taiexChg):k==='otcChg'?pctC(d.otc,d.otcChg):''):fmt(d[k],['taiex','otc'].includes(k)?2:0);
   const html=`<div style="margin:8px 0">${CHECKS.map(([k,l])=>`<div style="font-size:14px;margin:4px 0">${d.checks?.[k]?'✅':'⬜'} ${l}</div>`).join('')}</div>`+
     D_GROUPS.map(([title,fs],gi)=>{
       const filled=fs.filter(([k])=>d[k]!=null&&d[k]!=='');
@@ -188,7 +197,7 @@ function openDay(id){
   $('dHead').textContent=id?'編輯盤記':'新增盤記';
   $('dDate').value=d.date||today();
   CHECKS.forEach(([k])=>$('dc_'+k).checked=!!d.checks?.[k]);
-  D_FIELDS.forEach(([k])=>$('d_'+k).value=d[k]??'');
+  D_FIELDS.forEach(([k])=>$('d_'+k).value=d[k]??''); updatePctHints();
   dlgD.showModal(); dlgD.querySelector('.dlg-body').scrollTop=0;
 }
 function saveDay(){
@@ -339,4 +348,5 @@ $('xInput').addEventListener('input',e=>$('xBtn').disabled=e.target.value.trim()
 $('xInput').addEventListener('keydown',e=>{if(e.key==='Enter')doDelete()});
 dlgV.addEventListener('close',()=>{viewing=null;hideMenu()});
 [['D',dlgD],['E',dlgE],['N',dlgN],['L',dlgL]].forEach(([t,d])=>d._onCancel=()=>cancelEdit(t)); // Esc／返回鍵也走同一套防呆
-buildDayForm(); render(); renderMkt();
+buildDayForm(); ['taiex','taiexChg','otc','otcChg'].forEach(k=>$('d_'+k).addEventListener('input',updatePctHints));
+render(); renderMkt();
