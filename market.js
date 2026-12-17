@@ -82,8 +82,9 @@ function openLink(url){
 const OKEY='stockJournal.open2';
 let openState=JSON.parse(localStorage.getItem(OKEY)||'{}'); // id → true/false
 const isOpen=(id,def=true)=>id in openState?openState[id]:def;
-function toggleOpen(id,def=true){openState[id]=!isOpen(id,def);localStorage.setItem(OKEY,JSON.stringify(openState));renderMkt()}
-function setAllOpen(ids,v){ids.forEach(id=>openState[id]=v);localStorage.setItem(OKEY,JSON.stringify(openState));renderMkt()}
+function rerenderAll(){if(typeof render==='function')render();renderMkt()}
+function toggleOpen(id,def=true){openState[id]=!isOpen(id,def);localStorage.setItem(OKEY,JSON.stringify(openState));rerenderAll()}
+function setAllOpen(ids,v){ids.forEach(id=>openState[id]=v);localStorage.setItem(OKEY,JSON.stringify(openState));rerenderAll()}
 const chev=(id,def=true)=>`<button class="chev" aria-label="展開或摺疊" onclick="event.stopPropagation();toggleOpen('${id}',${def})">${isOpen(id,def)?'▾':'▸'}</button>`;
 const toolbar=(ids,def=true)=>ids.length?`<div class="row" style="justify-content:flex-end;gap:6px;margin:0 0 8px">
   <button class="btn ghost mini" onclick='setAllOpen(${JSON.stringify(ids)},true)'>全部展開</button>
@@ -96,9 +97,12 @@ function showView(type,id,title,html){
   viewing={type,id}; $('vTitle').textContent=title; $('vBody').innerHTML=html; hideMenu();
   if(!dlgV.open) dlgV.showModal(); dlgV.querySelector('.dlg-body').scrollTop=0;
 }
-function refreshView(){if(viewing&&dlgV.open)({day:viewDay,cal:viewEvent,note:viewNote})[viewing.type](viewing.id)}
-function vMenu(btn){showMenu(btn,[['✏️ 編輯',()=>{const v=viewing;dlgV.close();({day:openDay,cal:openEvent,note:openNote})[v.type](v.id)}],
-  ['🗑 刪除',()=>{const v=viewing;({day:deleteDay,cal:deleteEvent,note:deleteNote})[v.type](v.id)},'danger']])}
+const V_OPEN={day:()=>openDay,cal:()=>openEvent,note:()=>openNote,trade:()=>openForm,strat:()=>openStrat};
+const V_DEL={day:()=>deleteDay,cal:()=>deleteEvent,note:()=>deleteNote,trade:()=>deleteTrade,strat:()=>deleteStrat};
+const V_VIEW={day:()=>viewDay,cal:()=>viewEvent,note:()=>viewNote,trade:()=>viewTrade,strat:()=>viewStrat};
+function refreshView(){if(viewing&&dlgV.open)V_VIEW[viewing.type]()(viewing.id)}
+function vMenu(btn){showMenu(btn,[['✏️ 編輯',()=>{const v=viewing;dlgV.close();V_OPEN[v.type]()(v.id)}],
+  ['🗑 刪除',()=>{const v=viewing;V_DEL[v.type]()(v.id)},'danger']])}
 /* 浮動選單 */
 let menuItems=[];
 function showMenu(btn,items){
@@ -335,4 +339,4 @@ $('xInput').addEventListener('input',e=>$('xBtn').disabled=e.target.value.trim()
 $('xInput').addEventListener('keydown',e=>{if(e.key==='Enter')doDelete()});
 dlgV.addEventListener('close',()=>{viewing=null;hideMenu()});
 [['D',dlgD],['E',dlgE],['N',dlgN],['L',dlgL]].forEach(([t,d])=>d._onCancel=()=>cancelEdit(t)); // Esc／返回鍵也走同一套防呆
-buildDayForm(); renderMkt();
+buildDayForm(); render(); renderMkt();
