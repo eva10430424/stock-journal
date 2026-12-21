@@ -257,10 +257,20 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14p
     <label>策略 / 標籤（用逗號分隔）</label><input id="fStrat" placeholder="波段, 突破, 存股" list="stratList">
     <datalist id="stratList"></datalist>
     <label>進出場理由</label><textarea id="fReason" placeholder="為什麼買/賣？看到什麼訊號？"></textarea>
+    <label>停損／停利方式</label>
+    <div class="seg" id="stopSeg">
+      <button data-m="manual" class="n on" onclick="setStopMode('manual')">自己輸入</button>
+      <button data-m="trail" class="n" onclick="setStopMode('trail')">最高價回落 %</button>
+    </div>
+    <div class="grid2 hidden" id="trailBox">
+      <div><label>最高價</label><input id="fHigh" type="number" step="any" inputmode="decimal" oninput="updateTrail()"></div>
+      <div><label>回落 %</label><input id="fTrailPct" type="number" step="any" inputmode="decimal" oninput="updateTrail()"></div>
+    </div>
     <div class="grid2">
-      <div><label>停損價</label><input id="fStop" type="number" step="any" inputmode="decimal"></div>
+      <div><label id="lblStop">停損／停利價</label><input id="fStop" type="number" step="any" inputmode="decimal"></div>
       <div><label>目標價</label><input id="fTarget" type="number" step="any" inputmode="decimal"></div>
     </div>
+    <div class="muted" id="trailHint" style="font-size:13px;margin-top:4px"></div>
     <label>當下心情</label>
     <select id="fMood">
       <option value="">—</option><option>😌 冷靜</option><option>😃 自信</option><option>😰 緊張</option>
@@ -321,6 +331,23 @@ details summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:14p
   </div>
 </dialog>
 <div id="popMenu" class="popMenu hidden"></div>
+
+<!-- 移動停利：更新最高價 -->
+<dialog id="dlgH" style="border-radius:16px;margin:auto;max-width:360px;width:calc(100% - 40px)">
+  <div style="padding:20px">
+    <h3 style="margin:0 0 4px" id="hTitle">更新最高價</h3>
+    <p class="muted" style="margin:0;font-size:13px" id="hSub"></p>
+    <div class="grid2">
+      <div><label>最高價</label><input id="hHigh" type="number" step="any" inputmode="decimal" oninput="updH()"></div>
+      <div><label>回落 %</label><input id="hPct" type="number" step="any" inputmode="decimal" oninput="updH()"></div>
+    </div>
+    <div id="hHint" style="margin-top:10px;font-size:14px"></div>
+    <div class="grid2" style="margin-top:14px">
+      <button class="btn ghost" onclick="dlgH.close()">取消</button>
+      <button class="btn" onclick="saveH()">儲存</button>
+    </div>
+  </div>
+</dialog>
 
 <!-- 未儲存修改防呆 -->
 <dialog id="dlgQ" style="border-radius:16px;margin:auto;max-width:360px;width:calc(100% - 40px)">
@@ -516,6 +543,59 @@ function paperCards(pos){
       <div class="stat"><div class="label">持股成本</div><div class="val">${money(cost,m)}</div></div></div>
       <div class="row" style="margin-top:10px;font-size:14px"><span class="muted">初始資金 ${money(cap,m)}，已實現報酬</span><strong class="${cls(tot-cap)}">${signM(tot-cap,m)}（${ret.toFixed(2)}%）</strong></div></div>`}).join('');
 }
+/* ---------- 停損／移動停利 ---------- */
+let stopMode='manual', hTradeId=null;
+const lastTrailPct=()=>+localStorage.getItem('stockJournal.trailPct')||5;
+const trailStop=(h,p)=>Math.round(h*(1-p/100)*100)/100;
+function setStopMode(m){
+  stopMode=m; document.querySelectorAll('#stopSeg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  $('trailBox').classList.toggle('hidden',m!=='trail'); $('fStop').readOnly=m==='trail';
+  $('lblStop').textContent=m==='trail'?'停利價（自動計算）':'停損／停利價';
+  if(m==='trail'&&!$('fTrailPct').value) $('fTrailPct').value=lastTrailPct();
+  updateTrail();
+}
+function trailText(h,p,buy){
+  const s=trailStop(h,p); let txt=`最高 ${fmt(h,2)} × (1 − ${p}%) = ${fmt(s,2)}`;
+  if(buy>0){const d=(s-buy)/buy*100; txt+=`\n相對成本 ${d>=0?'+':''}${d.toFixed(2)}%（${d>=0?'跌到這裡出場仍有獲利':'跌到這裡出場會虧損'}）`}
+  return txt;
+}
+function updateTrail(){
+  if(stopMode!=='trail'){$('trailHint').textContent='';return}
+  const h=+$('fHigh').value,p=+$('fTrailPct').value;
+  if(!(h>0)||!(p>0&&p<100)){$('fStop').value='';$('trailHint').textContent='輸入最高價與回落 %，自動算出停利價';return}
+  $('fStop').value=trailStop(h,p); $('trailHint').style.whiteSpace='pre-line';
+  $('trailHint').textContent=trailText(h,p,+$('fPrice').value);
+}
+// 持股卡片：顯示該股最近一筆買進設定的停損／停利
+function stopRow(p,avg){
+  const m=p.mkt, buys=modeTrades().filter(t=>t.sym===p.sym&&t.side==='buy').sort((a,b)=>(b.date+b.created).localeCompare(a.date+a.created));
+  const t=buys.find(x=>x.stop!=null)||buys[0]; if(!t) return '';
+  const btn=(label)=>`<button class="btn ghost" style="padding:4px 10px;font-size:13px;width:auto" onclick="openH('${t.id}',${avg})">${label}</button>`;
+  if(t.stopMode==='trail'){const d=(t.stop-avg)/avg*100;
+    return `<div class="row" style="font-size:14px;margin-top:4px;align-items:center"><span class="muted">移動停利</span><span><strong>${fmt(t.stop,2)}</strong> <span class="${cls(d)}" style="font-size:12px">${d>=0?'+':''}${d.toFixed(1)}%</span></span></div>
+    <div class="row" style="font-size:12px;align-items:center"><span class="muted">最高 ${fmt(t.trailHigh,2)} × 回落 ${t.trailPct}%</span>${btn('更新最高價')}</div>`}
+  return `<div class="row" style="font-size:14px;margin-top:4px;align-items:center"><span class="muted">${t.stop!=null?'停損／停利 '+fmt(t.stop,2):'尚未設停損'}</span>${btn('設移動停利')}</div>`;
+}
+function openH(id,avg){
+  const t=trades.find(x=>x.id===id); if(!t) return; hTradeId=id; dlgH._avg=avg;
+  $('hTitle').textContent=t.stopMode==='trail'?'更新最高價':'設定移動停利';
+  $('hSub').textContent=`${t.sym} ${t.name||''}｜套用在 ${t.date} 那筆買進`;
+  $('hHigh').value=t.trailHigh??''; $('hPct').value=t.trailPct??lastTrailPct(); updH(); dlgH.showModal(); $('hHigh').focus();
+}
+function updH(){
+  const h=+$('hHigh').value,p=+$('hPct').value;
+  $('hHint').style.whiteSpace='pre-line';
+  $('hHint').textContent=h>0&&p>0&&p<100?trailText(h,p,dlgH._avg):'輸入最高價與回落 %';
+}
+function saveH(){
+  const h=+$('hHigh').value,p=+$('hPct').value;
+  if(!(h>0)||!(p>0&&p<100)){alert('請輸入最高價，回落 % 需在 0~100 之間');return}
+  const t=trades.find(x=>x.id===hTradeId); if(!t) return;
+  if(t.stopMode==='trail'&&h<t.trailHigh&&!confirm(`新的最高價 ${h} 比原本的 ${t.trailHigh} 還低，確定要改嗎？`)) return;
+  Object.assign(t,{stopMode:'trail',trailHigh:h,trailPct:p,stop:trailStop(h,p)});
+  localStorage.setItem('stockJournal.trailPct',p); persist(); dlgH.close(); render();
+}
+
 function renderPos(pos){
   const all=Object.values(pos).filter(p=>p.qty>1e-9);
   const top=paperMode?paperCards(pos):'';
@@ -531,6 +611,7 @@ function renderPos(pos){
     <div class="row" style="margin-top:6px;font-size:14px"><span class="muted">均價（含手續費）</span><span>${m==='us'?'US$':''}${fmt(avg,m==='us'?4:2)}</span></div>
     <div class="row" style="font-size:14px"><span class="muted">成本</span><span>${money(p.cost,m)}</span></div>
     ${p.realized?`<div class="row" style="font-size:14px"><span class="muted">已實現損益</span><span class="${cls(p.realized)}">${signM(p.realized,m)}</span></div>`:''}
+    ${stopRow(p,avg)}
     <div class="bar" style="margin-top:8px"><div style="width:${share}%;background:var(--accent)"></div></div>
     <div class="muted" style="font-size:12px;margin-top:2px">佔比 ${share.toFixed(1)}%</div></div>`}).join('');
   }
@@ -637,6 +718,7 @@ function updateCalc(){
     <div class="row"><strong>${side==='buy'?'應付金額':'實收金額'}</strong><strong>${fmt(net,d)}</strong></div>${extra}${paperHint(M,net)}`;
 }
 ['fPrice','fQty','fDay','fManual','fFee','fTax'].forEach(id=>$(id).addEventListener('input',updateCalc));
+$('fPrice').addEventListener('input',updateTrail);
 /* ---------- 代號 → 名稱 ---------- */
 let liveList=JSON.parse(localStorage.getItem('stockJournal.list')||'null'); // {t:時間, d:{code:'名稱|E'}}
 let nameTouched=false;
@@ -701,10 +783,11 @@ function openForm(id){
   $('fPrice').value=t.price??''; $('fQty').value=t.qty??''; $('fDay').checked=!!t.day;
   $('fManual').checked=!!t.manual; $('fFee').value=t.fee??''; $('fTax').value=t.tax??'';
   $('fStrat').value=t.strat||''; $('fReason').value=t.reason||''; $('fStop').value=t.stop??''; $('fTarget').value=t.target??'';
+  $('fHigh').value=t.trailHigh??''; $('fTrailPct').value=t.trailPct??lastTrailPct();
   $('fMood').value=t.mood||''; $('fReview').value=t.review||'';
   nameTouched=!!id; $('symHint').textContent=''; $('suggList').classList.add('hidden');
   mktTouched=!!id; setMkt(id?mktOf(t):'tw');
-  setRating(t.rating||0); setSide(t.side||'buy');
+  setRating(t.rating||0); setSide(t.side||'buy'); setStopMode(t.stopMode==='trail'?'trail':'manual');
   dlg.showModal(); dlg.querySelector('.dlg-body').scrollTop=0;
 }
 
@@ -717,7 +800,9 @@ function saveTrade(){
     paper:old?!!old.paper:paperMode,side,mkt,date:$('fDate').value||today(),sym,name:$('fName').value.trim(),price,qty,day:mkt==='tw'&&$('fDay').checked,
     manual:$('fManual').checked,fee:+$('fFee').value||0,tax:side==='sell'?(+$('fTax').value||0):0,
     strat:$('fStrat').value.trim(),reason:$('fReason').value.trim(),stop:$('fStop').value?+$('fStop').value:null,
-    target:$('fTarget').value?+$('fTarget').value:null,mood:$('fMood').value,rating,review:$('fReview').value.trim()};
+    target:$('fTarget').value?+$('fTarget').value:null,
+    ...(stopMode==='trail'&&+$('fHigh').value>0&&+$('fTrailPct').value>0?{stopMode:'trail',trailHigh:+$('fHigh').value,trailPct:+$('fTrailPct').value}:{}),mood:$('fMood').value,rating,review:$('fReview').value.trim()};
+  if(t.stopMode==='trail') localStorage.setItem('stockJournal.trailPct',t.trailPct);
   if(editingId) trades=trades.map(x=>x.id===editingId?t:x); else trades.push(t);
   persist(); dlg.close(); render(); if(old) viewTrade(t.id);
 }
@@ -738,7 +823,7 @@ function viewTrade(id){
     ${row('手續費',money(t.fee,m))}
     ${t.side==='sell'?row(m==='us'?'賣出規費':'證交稅',money(t.tax,m)):''}
     ${row(t.side==='buy'?'應付金額':'實收金額',`<strong>${money(net,m)}</strong>`)}
-    ${t.stop!=null?row('停損價',fmt(t.stop,2)):''}
+    ${t.stop!=null?(t.stopMode==='trail'?row('移動停利',`${fmt(t.stop,2)}（最高 ${fmt(t.trailHigh,2)} × 回落 ${t.trailPct}%）`):row('停損／停利價',fmt(t.stop,2))):''}
     ${t.target!=null?row('目標價',fmt(t.target,2)):''}
     ${tags?`<div class="k" style="margin-top:12px">策略／標籤</div><div style="margin-top:4px">${tags}</div>`:''}
     ${t.mood||t.rating?`<div class="k" style="margin-top:12px">心情／自評</div><div style="margin-top:4px">${t.mood?`<span class="tag">${esc(t.mood)}</span>`:''}${t.rating?`<span class="tag" style="color:#f59e0b">${'★'.repeat(t.rating)}${'☆'.repeat(5-t.rating)}</span>`:''}</div>`:''}
@@ -857,7 +942,7 @@ const FORM_DLGS=['dlg','dlgS','dlgD','dlgE','dlgN','dlgL'];
 setTimeout(()=>{dlg._onCancel=cancelTrade;dlgS._onCancel=cancelStrat},0);
 function snapForm(d){
   const v=[...d.querySelectorAll('input,textarea,select')].filter(e=>!e.closest('.sugg-list')).map(e=>e.type==='checkbox'?e.checked:e.value);
-  if(d.id==='dlg') v.push(side,mkt,rating); // 交易表單有些狀態不在輸入框裡
+  if(d.id==='dlg') v.push(side,mkt,rating,stopMode); // 交易表單有些狀態不在輸入框裡
   return JSON.stringify(v);
 }
 function isDirty(d){return d.open&&d._snap!=null&&snapForm(d)!==d._snap}
